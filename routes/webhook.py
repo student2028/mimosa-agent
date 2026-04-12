@@ -1,0 +1,192 @@
+"""
+Webhook routes — receive external events and trigger agent execution.
+"""
+
+import asyncio
+import json
+import logging
+import os
+import time
+import uuid
+import threading
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/v1/webhook", tags=["webhook"])
+
+
+def _get_globals():
+    """Lazy import server globals to avoid circular imports."""
+    from server import (
+        WEBHOOK_HISTORY_FILE,
+        _webhook_history_lock,
+        _webhook_semaphore,
+        _notification_manager,
+        MODEL_OPTIONS,
+        StreamingAgentRunner,
+        _resolve_runner_model,
+    )
+    return (
+        WEBHOOK_HISTORY_FILE,
+        _webhook_history_lock,
+        _webhook_semaphore,
+        _notification_manager,
+        MODEL_OPTIONS,
+        StreamingAgentRunner,
+        _resolve_runner_model,
+    )
+
+
+@router.post("")
+async def webhook_trigger(request: Request):
+    """Receive external events and trigger Agent execution.
+
+    Body: {
+      "event_type": "git_push" | "file_changed" | "email" | ...,
+      "source": "github" | "watchman" | ...,
+      "payload": { ... },
+      "prompt": "optional custom instruction for the agent",
+      "model": "optional model override",
+      "agent_id": "optional agent profile"
+    }
+    """
+    (
+        WEBHOOK_HISTORY_FILE, _webhook_history_lock, _webhook_semaphore,
+        _notification_manager, MODEL_OPTIONS, StreamingAgentRunner,
+        _resolve_runner_model,
+    ) = _get_globals()
+
+    # Prevent memory exhaustion (OOM) from unbounded payloads
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > 5 * 1024 * 1024:  # 5MB limit
+                return JSONResponse({"error": "Payload too large (max 5MB)"}, status_code=413)
+        except (ValueError, TypeError):
+            pass
+
+    try:
+        body = await request.json()
+    except (ValueError, json.JSONDecodeError):
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    # Auth: Require WEBHOOK_SECRET matching if configured
+    webhook_secret = os.environ.get("WEBHOOK_SECRET")
+    if webhook_secret:
+        import hmac
+        token = request.headers.get("X-Webhook-Token") or request.query_params.get("secret") or ""
+        if not hmac.compare_digest(token, webhook_secret):
+            return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+    event_type = str(body.get("event_type", "unknown")).strip()
+    source = str(body.get("source", "webhook")).strip()
+    payload = body.get("payload", {})
+    custom_prompt = str(body.get("prompt", "")).strip()
+    agent_id = str(body.get("agent_id") or "").strip()
+    model, bound_profile = _resolve_runner_model(body.get("model"), agent_id=agent_id)
+
+    if not model:
+        return JSONResponse({"error": "no models configured"}, status_code=503)
+
+    # Build agent prompt from webhook event
+    payload_str = json.dumps(payload, ensure_ascii=False, indent=2) if isinstance(payload, dict) else str(payload)
+    if len(payload_str) > 4000:
+        payload_str = payload_str[:4000] + "\n...[truncated]"
+
+    prompt_parts = [
+        f"[Webhook Event]",
+        f"Type: {event_type}",
+        f"Source: {source}",
+        f"Payload:\n```json\n{payload_str}\n```",
+    ]
+    if custom_prompt:
+        prompt_parts.append(f"\nInstructions: {custom_prompt}")
+    else:
+        prompt_parts.append(
+            f"\nAnalyze this {event_type} event from {source} and take appropriate action. "
+            "If no action is needed, respond with a brief summary."
+        )
+    agent_prompt = "\n".join(prompt_parts)
+
+    cascade_id = uuid.uuid4().hex[:16]
+
+    # Record to history
+    record = {
+        "id": uuid.uuid4().hex[:16],
+        "event_type": event_type,
+        "source": source,
+        "cascade_id": cascade_id,
+        "timestamp": time.time(),
+        "payload_preview": payload_str[:500],
+    }
+    try:
+        with _webhook_history_lock:
+            history: list[dict] = []
+            if WEBHOOK_HISTORY_FILE.exists():
+                try:
+                    existing = json.loads(WEBHOOK_HISTORY_FILE.read_text("utf-8"))
+                    if isinstance(existing, list):
+                        history = existing
+                except (OSError, json.JSONDecodeError, ValueError):
+                    pass
+            history.append(record)
+            if len(history) > 100:
+                history = history[-100:]
+            WEBHOOK_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+            WEBHOOK_HISTORY_FILE.write_text(
+                json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+    except OSError as e:
+        logger.warning("Failed to save webhook history: %s", e)
+
+    # Fire-and-forget agent execution
+    runner = StreamingAgentRunner(
+        model=model,
+        cascade_id=cascade_id,
+        system_prompt_append="You are processing an external webhook event.",
+        agent_id=agent_id,
+    )
+    if bound_profile:
+        runner._cached_profile = bound_profile
+        runner._cached_profile_agent_id = agent_id
+
+    async def _run_webhook_agent():
+        async with _webhook_semaphore:
+            try:
+                async for _ in runner.run_and_stream(agent_prompt):
+                    pass
+                await asyncio.to_thread(
+                    _notification_manager.notify,
+                    title=f"Webhook [{event_type}] processed",
+                    body=f"Source: {source}\nCascade: {cascade_id}",
+                    source="webhook",
+                )
+            except Exception as e:
+                logger.error("Webhook agent execution failed: %s", e)
+
+    asyncio.create_task(_run_webhook_agent())
+
+    return {
+        "ok": True,
+        "cascade_id": cascade_id,
+        "event_type": event_type,
+        "message": f"Webhook event '{event_type}' accepted, agent processing started.",
+    }
+
+
+@router.get("/history")
+async def webhook_history(limit: int = 20):
+    """Get recent webhook event history."""
+    from server import WEBHOOK_HISTORY_FILE
+    if not WEBHOOK_HISTORY_FILE.exists():
+        return {"events": []}
+    try:
+        data = json.loads(WEBHOOK_HISTORY_FILE.read_text("utf-8"))
+        events = data if isinstance(data, list) else []
+        return {"events": list(reversed(events[-limit:]))}
+    except (OSError, json.JSONDecodeError) as e:
+        logger.warning("Failed to read webhook history: %s", e)
+        return {"events": []}

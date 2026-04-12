@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mimosa</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/github.min.css" />
+    <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/core.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/javascript.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/python.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/typescript.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/bash.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/json.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/css.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/xml.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/markdown.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/sql.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/go.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/rust.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/java.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/lib/languages/cpp.min.js"></script>
+    <link rel="stylesheet" href="/webui/style.css?v=timeline-ui-8" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <div class="brand">
+            <div class="brand-badge">
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 32 32" fill="none">
+                <circle cx="16" cy="16" r="4" fill="url(#mimosa-core)"/>
+                <ellipse cx="16" cy="16" rx="14" ry="5.5" stroke="url(#mimosa-ring1)" stroke-width="1.2" transform="rotate(-30 16 16)" opacity="0.7"/>
+                <ellipse cx="16" cy="16" rx="14" ry="5.5" stroke="url(#mimosa-ring2)" stroke-width="1.2" transform="rotate(30 16 16)" opacity="0.7"/>
+                <ellipse cx="16" cy="16" rx="14" ry="5.5" stroke="url(#mimosa-ring3)" stroke-width="1.2" transform="rotate(90 16 16)" opacity="0.5"/>
+                <circle cx="7" cy="8" r="1.5" fill="#facc15" opacity="0.9"/>
+                <circle cx="25" cy="9" r="1.2" fill="#60a5fa" opacity="0.8"/>
+                <circle cx="24" cy="24" r="1.4" fill="#c084fc" opacity="0.8"/>
+                <defs>
+                  <radialGradient id="mimosa-core"><stop offset="0%" stop-color="#f0abfc"/><stop offset="100%" stop-color="#818cf8"/></radialGradient>
+                  <linearGradient id="mimosa-ring1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#60a5fa"/><stop offset="100%" stop-color="#c084fc"/></linearGradient>
+                  <linearGradient id="mimosa-ring2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#facc15"/><stop offset="100%" stop-color="#f97316"/></linearGradient>
+                  <linearGradient id="mimosa-ring3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#34d399"/><stop offset="100%" stop-color="#60a5fa"/></linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <span class="brand-name">Mimosa</span>
+            <button id="sidebar-toggle" class="sidebar-toggle-btn" type="button" title="Toggle sidebar (⌘B)">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            </button>
+          </div>
+          <nav class="sidebar-nav">
+            <button id="new-chat-button" class="nav-item" type="button">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              <span>New chat</span>
+            </button>
+            <button id="new-agent-button" class="nav-item" type="button">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"></path><path d="M5 12h14"></path><circle cx="12" cy="12" r="9"></circle></svg>
+              <span>New Agent</span>
+            </button>
+            <button id="manage-agents-button" class="nav-item" type="button">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"></circle><path d="M17 11V7"></path><path d="M19 9h-4"></path><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path></svg>
+              <span>Manage Agents</span>
+            </button>
+            <button id="new-gchat-button" class="nav-item" type="button">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>New Group Chat</span>
+            </button>
+            <button class="nav-item" type="button" id="nav-scheduled">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span>Scheduled</span>
+            </button>
+            <button class="nav-item" type="button" id="nav-memory">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+              <span>Memory</span>
+            </button>
+            <button class="nav-item" type="button" id="settings-toggle-button">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+              <span>Settings</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-chats">
+          <div id="chat-history-list" class="chat-history-list">
+            <div class="chat-history-empty">No conversations yet</div>
+          </div>
+          <div id="task-list" class="chat-history-list" style="display: none;">
+            <div class="chat-history-empty">No tasks yet</div>
+          </div>
+        </div>
+
+        <div class="sidebar-footer">
+          <span id="health-indicator" class="status-dot"></span>
+          <span id="health-text" class="sidebar-footer-text">Connecting...</span>
+          <span id="cascade-id-text" class="sidebar-footer-id" title="Cascade ID"></span>
+        </div>
+      </aside>
+
+      <main class="chat-layout">
+        <header class="chat-header">
+          <div class="chat-header-left">
+            <button id="sidebar-expand" class="sidebar-expand-btn" type="button" title="Expand sidebar (⌘B)">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            </button>
+            <span class="brand-name-header">Mimosa</span>
+          </div>
+          <div class="chat-header-actions">
+            <div id="chat-active-model" class="header-chip">No model</div>
+            <div id="streaming-badge" class="streaming-badge idle">Idle</div>
+          </div>
+        </header>
+
+        <section id="chat-messages" class="chat-messages">
+          <div class="empty-state">
+            <div class="empty-state-greeting">
+              <h3>How can I help you today?</h3>
+            </div>
+            <p>Choose a model below, then ask me anything. Responses stream in real-time with full tool visibility.</p>
+            <div class="suggestion-row">
+              <button class="suggestion-chip" type="button" data-prompt="查询许昌明天天气并总结要点">🌤 Weather</button>
+              <button class="suggestion-chip" type="button" data-prompt="帮我分析这个仓库的核心入口文件">📂 Analyze code</button>
+              <button class="suggestion-chip" type="button" data-prompt="写一个 bash 脚本并在执行前先说明参数">⚡ Write script</button>
+              <button class="suggestion-chip" type="button" data-prompt="检查本机电脑配置，包括 CPU、内存、macOS 版本等信息">🖥 System info</button>
+            </div>
+            <div class="suggestion-row">
+              <button class="suggestion-chip" type="button" data-prompt="查看当前内存和磁盘使用情况，给出简要分析">💾 Disk & Memory</button>
+              <button class="suggestion-chip" type="button" data-prompt="帮我整理下桌面文件，按类型分类移动到对应文件夹">🗂 Tidy desktop</button>
+              <button class="suggestion-chip" type="button" data-prompt="检查当前有哪些网络端口是开放的，列出端口号和对应的进程">🌐 Open ports</button>
+              <button class="suggestion-chip" type="button" data-prompt="列出磁盘空间中占用空间最大的十个文件">📊 Largest files</button>
+            </div>
+            <div class="suggestion-row">
+              <button class="suggestion-chip" type="button" data-prompt="请在聊天框中直接用 markdown 展示一段 Python 代码示例、一个表格和一张图片链接，不要创建文件">🎨 Markdown test</button>
+              <button class="suggestion-chip" type="button" data-prompt="以夏天来了为主题写一篇八百字的作文存到 md 到桌面上">✍️ Write essay</button>
+            </div>
+          </div>
+        </section>
+
+        <form id="composer-form" class="composer">
+          <div id="attachment-preview" class="attachment-preview hidden"></div>
+          <textarea
+            id="prompt-input"
+            rows="1"
+            placeholder="Ask anything..."
+          ></textarea>
+          <input type="file" id="file-input" multiple accept="image/*,.txt,.md,.py,.js,.ts,.json,.csv,.html,.css,.xml,.yaml,.yml,.log,.sh,.sql,.java,.cpp,.c,.go,.rs,.rb,.php,.swift,.kt" hidden />
+          <div class="composer-bottom-bar">
+            <div class="composer-bottom-left">
+              <button id="attach-button" class="attach-btn" type="button" title="添加附件">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+              </button>
+              <div class="workdir-picker-wrapper">
+                <button id="workdir-button" class="attach-btn" type="button" title="选择工作目录 (Workdir)">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                </button>
+                <span id="workdir-label" class="workdir-label hidden"></span>
+                <div id="workdir-dropdown" class="workdir-dropdown hidden">
+                  <!-- View 1: Project Info (Matches screenshot) -->
+                  <div id="workdir-view-info" class="workdir-view">
+                    <div class="workdir-header">
+                      <span class="workdir-title">项目</span>
+                      <button id="workdir-refresh-btn" class="icon-button small" type="button" title="刷新目录">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.59-9.17l5.25 5.25"></path></svg>
+                      </button>
+                    </div>
+                    <div class="workdir-subtitle">所有工具操作将使用此目录作为工作目录</div>
+                    <div class="workdir-card" id="workdir-current-card">
+                      <svg class="workdir-card-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                      <div class="workdir-card-text">
+                        <div class="workdir-card-name">Default</div>
+                        <div class="workdir-card-path" id="workdir-current-path">/</div>
+                      </div>
+                    </div>
+                    <button class="workdir-action-btn" id="workdir-open-browse-btn" type="button">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                      选择目录...
+                    </button>
+                    <div class="workdir-toggle-row">
+                      <div class="workdir-toggle-info">
+                        <div class="workdir-toggle-title">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                          Artifacts 模式
+                        </div>
+                        <div class="workdir-toggle-desc">使用专用目录存放 Artifact 文件</div>
+                      </div>
+                      <label class="schedule-toggle">
+                        <input type="checkbox" id="workdir-artifacts-toggle">
+                        <span class="slider"></span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- View 2: File Browser -->
+                  <div id="workdir-view-browse" class="workdir-view hidden">
+                    <div class="workdir-dropdown-header">
+                      <span class="workdir-breadcrumb" id="workdir-breadcrumb">/</span>
+                      <button id="workdir-up-btn" class="icon-button small" type="button" title="上级目录">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                      </button>
+                    </div>
+                    <div id="workdir-dir-list" class="workdir-dir-list"></div>
+                    <div class="workdir-dropdown-footer">
+                      <button id="workdir-select-btn" class="primary-button small" type="button">确认选择</button>
+                      <button id="workdir-cancel-btn" class="secondary-button small" type="button">取消</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="model-picker-wrapper">
+                <button id="agent-picker-trigger" class="model-picker-trigger" type="button" title="Select an Agent to define tools and skills">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"></path><path d="M5 12h14"></path><circle cx="12" cy="12" r="9"></circle></svg>
+                  <span id="agent-picker-label">Base</span>
+                  <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>
+                <div id="agent-dropdown" class="model-dropdown hidden">
+                  <div class="model-dropdown-header">
+                    <input id="agent-search-input" type="text" placeholder="Search agents..." autocomplete="off" />
+                  </div>
+                  <div id="agent-dropdown-list" class="model-dropdown-list"></div>
+                </div>
+              </div>
+              <input type="hidden" id="agent-select" value="" />
+              <div class="model-picker-wrapper">
+                <button id="model-picker-trigger" class="model-picker-trigger" type="button">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 1v6m0 6v6m8.66-13.5l-5.2 3m-6.92 4l-5.2 3M1.34 4.5l5.2 3m6.92 4l5.2 3"></path></svg>
+                  <span id="model-picker-label">Select model</span>
+                  <svg class="picker-chevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>
+                <div id="model-dropdown" class="model-dropdown hidden">
+                  <div class="model-dropdown-header">
+                    <input id="model-search-input" type="text" placeholder="Search models..." autocomplete="off" />
+                    <button id="refresh-models-button" class="icon-button small" type="button" title="Refresh models">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                    </button>
+                  </div>
+                  <div id="model-dropdown-list" class="model-dropdown-list"></div>
+                  <p id="model-hint" class="model-dropdown-hint">Loading...</p>
+                </div>
+              </div>
+              <select id="model-select" style="display:none"></select>
+              <span id="active-model-chip" style="display:none"></span>
+              <span id="composer-active-model" style="display:none"></span>
+            </div>
+            <div class="composer-bottom-right">
+              <button id="stop-button" class="stop-btn" type="button" disabled title="停止生成">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>
+              </button>
+              <button id="voice-button" class="voice-btn" type="button" title="按住说话">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+              </button>
+              <button id="send-button" class="composer-send-button" type="submit">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Voice Recording Overlay -->
+        <div id="voice-recording-overlay" class="voice-overlay hidden">
+          <div class="voice-overlay-content">
+            <div class="voice-overlay-cancel-zone" id="voice-cancel-zone">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6"></path></svg>
+              <span>松开取消</span>
+            </div>
+            <div class="voice-overlay-main">
+              <div class="voice-waveform-bars" id="voice-waveform-bars">
+                <span></span><span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="voice-timer" id="voice-timer">0:00</div>
+              <div class="voice-hint" id="voice-hint">松开 发送，上滑 取消</div>
+            </div>
+          </div>
+        </div>
+      </main>
+      
+      <aside id="settings-panel" class="settings-panel">
+        <div class="settings-panel-header">
+          <h2>Settings</h2>
+          <button id="close-settings-button" class="icon-button" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6L6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="settings-tabs">
+          <button class="settings-tab active" data-tab="general" type="button">General</button>
+          <button class="settings-tab" data-tab="env" type="button">Env</button>
+        </div>
+        <div class="settings-panel-content">
+          <!-- General Tab -->
+          <div class="settings-tab-panel active" id="settings-tab-general">
+            <div class="setting-item">
+              <label for="api-key-input" class="kv-label">API Key (For Web Browser)</label>
+              <input id="api-key-input" type="password" placeholder="Enter cortex auth token..."></input>
+            </div>
+            <div class="setting-item">
+              <label for="rules-input" class="kv-label">System Rules</label>
+              <textarea id="rules-input" placeholder="Enter global rules, e.g.: Always respond in Chinese."></textarea>
+            </div>
+            <div class="setting-item">
+              <label for="mcp-input" class="kv-label">MCP Config (JSON)</label>
+              <textarea id="mcp-input" class="code-textarea" placeholder='{"mcpServers": {}}'></textarea>
+              <div id="mcp-status" class="status-hint"></div>
+            </div>
+            
+            <div class="setting-item">
+              <div class="panel-title-row">
+                <label class="kv-label">Skills</label>
+                <button id="refresh-skills-button" class="icon-button small" type="button">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                </button>
+              </div>
+              <select id="skill-select">
+                <option value="">-- Select a skill to edit --</option>
+              </select>
+              <button id="create-skill-button" class="secondary-button full-width small-margin-top">+ New Skill</button>
+            </div>
+
+            <button id="save-settings-button" class="primary-button full-width" style="margin-top: auto">Save Settings</button>
+          </div>
+          <!-- Env Tab -->
+          <div class="settings-tab-panel" id="settings-tab-env">
+            <div class="setting-item" style="flex: 1; display: flex; flex-direction: column;">
+              <div class="panel-title-row" style="margin-bottom: 8px;">
+                <label class="kv-label">.env Configuration</label>
+                <div style="display: flex; gap: 4px;">
+                  <button id="expand-env-button" class="icon-button small" type="button" title="Open in large editor">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+                  </button>
+                  <button id="reload-env-button" class="icon-button small" type="button" title="Reload from file">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                  </button>
+                </div>
+              </div>
+              <textarea id="env-input" class="code-textarea env-editor" placeholder="Loading .env..." spellcheck="false"></textarea>
+              <div id="env-status" class="status-hint" style="margin-top: 6px;"></div>
+            </div>
+            <button id="save-env-button" class="primary-button full-width" style="margin-top: auto;">Save & Hot Reload</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <template id="message-template">
+      <article class="message">
+        <div class="message-body">
+          <details class="message-steps-wrapper hidden">
+            <summary class="message-steps-summary">
+              <span class="steps-summary-text"></span>
+            </summary>
+            <div class="message-thoughts"></div>
+            <div class="message-steps"></div>
+          </details>
+          <div class="message-bubble"></div>
+        </div>
+      </article>
+    </template>
+
+    <!-- Skill Editor Modal -->
+    <div id="skill-editor-modal" class="modal-overlay hidden">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2 id="skill-modal-title">Edit Skill</h2>
+          <button id="close-skill-modal" class="icon-button" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6L6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <input type="text" id="skill-name-input" placeholder="Skill name (e.g. my-skill)" />
+          <textarea id="skill-content-input" class="code-textarea" placeholder="Skill content (Markdown)"></textarea>
+        </div>
+        <div class="modal-footer">
+          <button id="delete-skill-button" class="danger-button">Delete</button>
+          <div class="modal-footer-right">
+            <button id="cancel-skill-button" class="secondary-button">Cancel</button>
+            <button id="save-skill-button" class="primary-button">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Env Editor Modal (large centered) -->
+    <div id="env-editor-modal" class="modal-overlay hidden">
+      <div class="modal-dialog env-modal-dialog">
+        <div class="modal-header">
+          <h2>⚙ .env Configuration</h2>
+          <button id="close-env-modal" class="icon-button" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6L6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body env-modal-body">
+          <textarea id="env-modal-input" class="code-textarea env-editor env-modal-editor" placeholder="Loading .env..." spellcheck="false"></textarea>
+          <div id="env-modal-status" class="status-hint" style="margin-top: 8px;"></div>
+        </div>
+        <div class="modal-footer">
+          <button id="reload-env-modal-button" class="secondary-button">↻ Reload</button>
+          <div class="modal-footer-right">
+            <button id="cancel-env-modal" class="secondary-button">Cancel</button>
+            <button id="save-env-modal" class="primary-button">Save & Hot Reload</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Schedule Panel (right side, similar to Settings) -->
+    <aside id="schedule-panel" class="schedule-panel">
+      <div class="schedule-panel-header">
+        <h2>⏰ Scheduled</h2>
+        <button id="close-schedule-panel" class="icon-button" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6L6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="schedule-panel-content">
+        <div id="schedule-list" class="schedule-list">
+          <div class="schedule-empty">No schedules yet</div>
+        </div>
+        <button id="new-schedule-button" class="primary-button full-width">+ New Schedule</button>
+      </div>
+    </aside>
+
+    <!-- Cascade Monitor Panel (right side, triggered by double-click sidebar-footer) -->
+    <aside id="monitor-panel" class="monitor-panel">
+      <div class="monitor-panel-header">
+        <h2>🖥 Cascade Monitor</h2>
+        <div class="monitor-header-actions">
+          <button id="refresh-monitor-button" class="icon-button small" type="button" title="Refresh">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          </button>
+          <button id="close-monitor-button" class="icon-button" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6L6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="monitor-panel-content">
+        <div id="monitor-session-list" class="monitor-session-list">
+          <div class="monitor-empty">No active cascades</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Memory Panel (right side drawer) -->
+    <aside id="memory-panel" class="memory-panel">
+      <div class="memory-panel-header">
+        <h2>📚 Memory</h2>
+        <button id="close-memory-panel" class="icon-button" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <div class="memory-panel-content">
+        <div class="memory-panel-search">
+          <input type="text" id="memory-search-input" placeholder="Search memories..." autocomplete="off" />
+          <button id="memory-search-btn" class="icon-button small" type="button" title="Search">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          </button>
+        </div>
+        <div class="memory-panel-stats" id="memory-stats"></div>
+        <div id="memory-list" class="memory-list">
+          <div class="memory-empty">Loading...</div>
+        </div>
+        <div class="memory-panel-actions">
+          <button id="memory-create-btn" class="primary-button full-width">+ New Memory</button>
+          <button id="memory-import-btn" class="secondary-button full-width" style="margin-top: 6px;">📥 Import File</button>
+          <input type="file" id="memory-import-file" accept=".md,.txt,.json,.py,.js,.ts" hidden />
+        </div>
+      </div>
+    </aside>
+
+    <!-- Memory Create/Edit Modal -->
+    <div id="memory-modal" class="modal-overlay hidden">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2 id="memory-modal-title">New Memory</h2>
+          <button id="close-memory-modal" class="icon-button" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="schedule-form-group">
+            <label class="kv-label" for="memory-content-input">Content</label>
+            <textarea id="memory-content-input" rows="5" placeholder="The memory content to save..."></textarea>
+          </div>
+          <div class="schedule-form-group">
+            <label class="kv-label" for="memory-tags-input">Tags (comma separated)</label>
+            <input type="text" id="memory-tags-input" placeholder="e.g. weather, best-practice, api" />
+          </div>
+          <div class="schedule-form-group" style="flex-direction: row; align-items: center; gap: 8px;">
+            <input type="checkbox" id="memory-always-on" />
+            <label for="memory-always-on" style="margin: 0; cursor: pointer;">Always On (auto-inject into every prompt)</label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="delete-memory-btn" class="danger-button" style="display:none">Delete</button>
+          <div class="modal-footer-right">
+            <button id="cancel-memory-modal" class="secondary-button">Cancel</button>
+            <button id="save-memory-btn" class="primary-button">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Schedule Create/Edit Modal -->
+    <div id="schedule-modal" class="modal-overlay hidden">
+      <div class="modal-dialog schedule-modal-dialog">
+        <div class="modal-header">
+          <h2 id="schedule-modal-title">New Schedule</h2>
+          <button id="close-schedule-modal" class="icon-button" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6L6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="schedule-form-group">
+            <label class="kv-label">Type</label>
+            <div class="schedule-type-toggle">
+              <button type="button" class="type-btn active" data-type="task">🤖 Task</button>
+              <button type="button" class="type-btn" data-type="reminder">🔔 Reminder</button>
+            </div>
+          </div>
+          <div class="schedule-form-group">
+            <label class="kv-label" for="schedule-title-input">Title</label>
+            <input type="text" id="schedule-title-input" placeholder="e.g. Daily weather summary" />
+          </div>
+          <!-- Schedule Kind Selector -->
+          <div class="schedule-form-group">
+            <label class="kv-label">Schedule Mode</label>
+            <div class="schedule-kind-toggle">
+              <button type="button" class="kind-btn active" data-kind="simple">📅 Simple</button>
+              <button type="button" class="kind-btn" data-kind="cron">⏲ Cron</button>
+              <button type="button" class="kind-btn" data-kind="every">🔄 Every</button>
+              <button type="button" class="kind-btn" data-kind="at">📌 At</button>
+            </div>
+          </div>
+          <!-- Simple mode fields (existing) -->
+          <div id="schedule-simple-fields">
+            <div class="schedule-form-row">
+              <div class="schedule-form-group">
+                <label class="kv-label" for="schedule-time-input">Time</label>
+                <input type="time" id="schedule-time-input" value="09:00" />
+              </div>
+              <div class="schedule-form-group">
+                <label class="kv-label" for="schedule-date-input">Date <span class="hint">(optional)</span></label>
+                <input type="date" id="schedule-date-input" />
+              </div>
+            </div>
+            <div class="schedule-form-group">
+              <label class="kv-label" for="schedule-repeat-select">Repeat</label>
+              <select id="schedule-repeat-select">
+                <option value="once">Once</option>
+                <option value="daily" selected>Daily</option>
+                <option value="weekdays">Weekdays (Mon-Fri)</option>
+                <option value="weekly">Weekly</option>
+              </select>
+            </div>
+          </div>
+          <!-- Cron mode fields -->
+          <div id="schedule-cron-fields" class="hidden">
+            <div class="schedule-form-group">
+              <label class="kv-label" for="schedule-cron-input">Cron Expression</label>
+              <input type="text" id="schedule-cron-input" placeholder="e.g. 0 9 * * 1-5" spellcheck="false" autocomplete="off" />
+              <div class="schedule-cron-presets">
+                <button type="button" class="cron-preset-btn" data-cron="0 9 * * *">每天 9:00</button>
+                <button type="button" class="cron-preset-btn" data-cron="0 9 * * 1-5">工作日 9:00</button>
+                <button type="button" class="cron-preset-btn" data-cron="0 */2 * * *">每2小时</button>
+                <button type="button" class="cron-preset-btn" data-cron="*/30 * * * *">每30分钟</button>
+                <button type="button" class="cron-preset-btn" data-cron="0 0 * * 1">每周一 00:00</button>
+              </div>
+              <div class="status-hint">格式: 分 时 日 月 星期 (standard cron)</div>
+            </div>
+          </div>
+          <!-- Every mode fields -->
+          <div id="schedule-every-fields" class="hidden">
+            <div class="schedule-form-row">
+              <div class="schedule-form-group" style="flex:2">
+                <label class="kv-label" for="schedule-every-input">Interval</label>
+                <input type="number" id="schedule-every-input" min="1" value="30" />
+              </div>
+              <div class="schedule-form-group" style="flex:1">
+                <label class="kv-label" for="schedule-every-unit">Unit</label>
+                <select id="schedule-every-unit">
+                  <option value="60">Minutes</option>
+                  <option value="3600">Hours</option>
+                  <option value="1">Seconds</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <!-- At mode fields -->
+          <div id="schedule-at-fields" class="hidden">
+            <div class="schedule-form-group">
+              <label class="kv-label" for="schedule-at-input">Run At</label>
+              <input type="datetime-local" id="schedule-at-input" />
+            </div>
+          </div>
+
+          <div class="schedule-form-group" id="schedule-prompt-group">
+            <label class="kv-label" for="schedule-prompt-input">Prompt</label>
+            <textarea id="schedule-prompt-input" placeholder="Message to send to AI, e.g. 查询今日天气并总结" rows="3"></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="delete-schedule-button" class="danger-button" style="display:none">Delete</button>
+          <div class="modal-footer-right">
+            <button id="cancel-schedule-button" class="secondary-button">Cancel</button>
+            <button id="save-schedule-button" class="primary-button">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Agent Profile Modal -->
+    <div id="agent-profile-modal" class="modal-overlay hidden">
+      <div class="modal-dialog">
+        <div class="modal-header">
+            <h2 id="agent-modal-title">New Agent</h2>
+          <button id="close-agent-modal" class="icon-button" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        <div class="modal-body agent-modal-body">
+          <div class="agent-modal-layout">
+            <div class="schedule-form-group agent-modal-panel agent-template-panel">
+              <div class="kv-label">Templates</div>
+              <div class="agent-template-help">Pick a role first, then adjust the form on the right.</div>
+              <div id="agent-template-tabs" class="agent-template-tabs"></div>
+              <div id="agent-template-list" class="agent-template-list"></div>
+            </div>
+            <div class="agent-form-column">
+              <div class="schedule-form-group agent-modal-panel agent-avatar-panel">
+                <label class="kv-label">Avatar</label>
+                <div id="agent-avatar-tabs" class="agent-template-tabs"></div>
+                <div id="agent-avatar-picker" class="agent-avatar-picker"></div>
+              </div>
+              <div class="schedule-form-row agent-form-inline-row">
+                <div class="schedule-form-group">
+                  <label class="kv-label" for="agent-name-input">Name</label>
+                  <input type="text" id="agent-name-input" placeholder="e.g. Analyst" />
+                </div>
+                <div class="schedule-form-group">
+                  <label class="kv-label" for="agent-model-select">Model</label>
+                  <select id="agent-model-select"></select>
+                </div>
+              </div>
+              <div class="schedule-form-group">
+                <label class="kv-label" for="agent-tags-input">Tags</label>
+                <input type="text" id="agent-tags-input" placeholder="e.g. review, backend, planning" />
+              </div>
+              <div class="schedule-form-group agent-prompt-panel">
+                <div class="agent-prompt-header">
+                  <label class="kv-label" for="agent-role-prompt-input">Role Prompt</label>
+                  <button id="agent-reset-prompt-button" class="secondary-button small" type="button">Reset to template</button>
+                </div>
+                <textarea id="agent-role-prompt-input" rows="6" placeholder="Describe this agent's role, rules, and working style."></textarea>
+                <div class="status-hint">Templates already provide a usable default prompt. Edit it directly here whenever you want to customize behavior.</div>
+              </div>
+              
+              <div class="schedule-form-group agent-capabilities-panel">
+                <label class="kv-label">Capabilities</label>
+                <div class="status-hint" style="margin-bottom: 8px;">Select tools and skills this agent is permitted to use.</div>
+                
+                <details class="agent-capabilities-section tools-section-details" style="cursor: pointer; transition: all 0.2s; user-select: none;">
+                  <summary class="agent-capabilities-header" style="display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 4px 0; list-style: none;">
+                    <span>🔧 高级选项：配置底层 Tools</span>
+                    <span style="opacity: 0.5; font-size: 10px;">点击展开 ▼</span>
+                  </summary>
+                  <div id="agent-tools-container" class="agent-capabilities-list" style="margin-top: 16px; cursor: default;"></div>
+                </details>
+                <div class="agent-capabilities-section" style="margin-top: 12px;">
+                  <div class="agent-capabilities-header">Skills</div>
+                  <div id="agent-skills-container" class="agent-capabilities-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="delete-agent-button" class="danger-button">Delete</button>
+          <div class="modal-footer-right">
+            <button id="cancel-agent-modal" class="secondary-button">Cancel</button>
+            <button id="save-agent-modal" class="primary-button">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="manage-agents-modal" class="modal-overlay hidden">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2>Manage Agents</h2>
+          <button id="close-manage-agents-modal" class="icon-button" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="agent-template-help">Select an existing agent to edit its role, model, avatar, or delete it.</div>
+          <div id="manage-agents-list" class="manage-agents-list"></div>
+        </div>
+        <div class="modal-footer">
+          <div></div>
+          <div class="modal-footer-right">
+            <button id="cancel-manage-agents-modal" class="secondary-button">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Arena View (replaces main chat when a arena is active) -->
+    <div id="arena-view" class="arena-view hidden">
+      <header class="arena-view-header">
+        <div class="arena-view-header-left">
+          <button id="arena-back-button" class="icon-button" type="button" title="Back to chat">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <div class="arena-view-title-group">
+            <div class="arena-view-title-row">
+              <h2 id="arena-view-title">Group Chat</h2>
+              <span id="arena-view-status" class="arena-view-status">active</span>
+            </div>
+            <div id="arena-view-meta" class="arena-view-meta"></div>
+          </div>
+        </div>
+        <div class="arena-view-header-right">
+          <div id="arena-participants-chips" class="arena-participants-chips"></div>
+          <button id="arena-info-toggle" class="icon-button" type="button" title="Group Chat info">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <section id="arena-messages" class="arena-messages"></section>
+
+      <form id="arena-composer" class="composer arena-composer">
+        <textarea id="arena-prompt-input" rows="1" placeholder="Send a message to the group chat..."></textarea>
+        <div class="composer-bottom-bar">
+          <div class="composer-bottom-left">
+            <div class="model-picker-wrapper">
+              <span id="arena-turn-count-label" class="arena-turn-label" title="Maximum consecutive agent turns after your message">Auto turns: 1</span>
+              <input type="range" id="arena-turn-slider" min="1" max="1024" value="1" class="arena-turn-slider" title="Maximum consecutive agent turns after your message" />
+            </div>
+          </div>
+          <div class="composer-bottom-right">
+            <button id="arena-conclude-button" class="secondary-button small" type="button" title="Mark this discussion as finished and lock the composer">End discussion</button>
+            <button id="arena-send-button" class="composer-send-button" type="submit">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Arena Info Panel (right side drawer) -->
+    <aside id="arena-info-panel" class="arena-info-panel">
+      <div class="arena-info-panel-header">
+        <h2>Group Chat Info</h2>
+        <button id="close-arena-info" class="icon-button" type="button">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <div class="arena-info-panel-content">
+        <div class="arena-info-section">
+          <h3>Task</h3>
+          <div id="arena-info-task" class="arena-info-task"></div>
+          <div id="arena-info-task-board" class="arena-info-task-board" aria-live="polite"></div>
+        </div>
+        <div class="arena-info-section">
+          <h3>Participants</h3>
+          <div id="arena-info-participants" class="arena-info-participants"></div>
+        </div>
+        <div class="arena-info-section">
+          <h3>Discussion</h3>
+          <div id="arena-info-discussion" class="arena-info-discussion"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Create Arena Modal -->
+    <div id="create-arena-modal" class="modal-overlay hidden">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2>Create Group Chat</h2>
+          <button id="close-arena-modal" class="icon-button" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="gchat-wizard-steps">
+            <div class="gchat-step is-active" data-step-indicator="1">
+              <span class="gchat-step-index">1</span>
+              <div class="gchat-step-copy">
+                <div class="gchat-step-title">Agents</div>
+                <div class="gchat-step-subtitle">Pick who joins</div>
+              </div>
+            </div>
+            <div class="gchat-step" data-step-indicator="2">
+              <span class="gchat-step-index">2</span>
+              <div class="gchat-step-copy">
+                <div class="gchat-step-title">Setup</div>
+                <div class="gchat-step-subtitle">Goal and policy</div>
+              </div>
+            </div>
+            <div class="gchat-step" data-step-indicator="3">
+              <span class="gchat-step-index">3</span>
+              <div class="gchat-step-copy">
+                <div class="gchat-step-title">Review</div>
+                <div class="gchat-step-subtitle">Check before create</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="gchat-wizard-panels">
+            <section id="gchat-step-1" class="gchat-step-panel is-active">
+              <div class="schedule-form-group">
+                <label class="kv-label">Agents</label>
+                <div id="arena-selected-agent-chips" class="arena-selected-agent-chips"></div>
+                <input type="text" id="arena-agent-search-input" placeholder="Search agents by name, model, or tag" />
+                <div id="arena-agent-selection-list" class="arena-agent-selection-list"></div>
+                <div id="arena-agent-selection-empty" class="status-hint">No agent profiles yet. Create one in the Agents tab first.</div>
+              </div>
+              <div class="schedule-form-group">
+                <label class="kv-label">Human Participant</label>
+                <label class="arena-user-toggle">
+                  <input type="checkbox" id="arena-include-user-checkbox" checked />
+                  <span>Include a user participant in the group chat</span>
+                </label>
+                <input type="text" id="arena-user-name-input" placeholder="User name" value="User" />
+              </div>
+            </section>
+
+            <section id="gchat-step-2" class="gchat-step-panel">
+              <div class="schedule-form-group">
+                <label class="kv-label" for="arena-title-input">Title</label>
+                <input type="text" id="arena-title-input" placeholder="e.g. Code review discussion" />
+              </div>
+              <div class="schedule-form-group">
+                <label class="kv-label" for="arena-goal-input">Goal</label>
+                <textarea id="arena-goal-input" rows="3" placeholder="What should the agents discuss or accomplish?"></textarea>
+              </div>
+              <div class="schedule-form-group">
+                <label class="kv-label">Policy</label>
+                <select id="arena-policy-select">
+                  <option value="handoff" selected>Handoff (agents decide next speaker)</option>
+                  <option value="round_robin">Round Robin</option>
+                  <option value="manual">Manual</option>
+                </select>
+              </div>
+            </section>
+
+            <section id="gchat-step-3" class="gchat-step-panel">
+              <div id="gchat-review-summary" class="gchat-review-summary"></div>
+            </section>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="gchat-back-button" class="secondary-button">Back</button>
+          <div class="modal-footer-right">
+            <button id="cancel-arena-modal" class="secondary-button">Cancel</button>
+            <button id="gchat-next-button" class="primary-button">Next</button>
+            <button id="save-arena-modal" class="primary-button">Create</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Task Detail View (full-page overlay like arena-view) -->
+    <div id="task-view" class="task-view hidden">
+      <header class="task-view-header">
+        <div class="task-view-header-left">
+          <button id="task-back-button" class="icon-button" type="button" title="Back">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <div class="task-view-title-group">
+            <div class="task-view-title-row">
+              <h2 id="task-view-title">Task</h2>
+              <span id="task-view-status" class="task-view-status">queued</span>
+            </div>
+            <div id="task-view-goal" class="task-view-goal"></div>
+          </div>
+        </div>
+        <div class="task-view-header-right">
+          <button id="task-open-arena-button" class="secondary-button small" type="button" style="display:none">Open Arena</button>
+        </div>
+      </header>
+
+      <section id="task-view-body" class="task-view-body">
+        <div class="task-section">
+          <h3>Work Items</h3>
+          <div id="task-work-items" class="task-work-items"></div>
+        </div>
+        <div class="task-section">
+          <h3>Artifacts</h3>
+          <div id="task-artifacts" class="task-artifacts"></div>
+        </div>
+        <div class="task-section">
+          <h3>Events</h3>
+          <div id="task-events" class="task-events"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Create Task Modal -->
+    <div id="create-task-modal" class="modal-overlay hidden">
+      <div class="modal-dialog task-create-modal">
+        <div class="modal-header">
+          <div class="task-create-modal-heading">
+            <h2>新建任务</h2>
+            <p class="task-modal-subtitle">先写目标、再选成员。若要自己拆步骤，点下面一条「高级 · 手动添加工作步骤」展开即可。</p>
+          </div>
+          <button id="close-task-modal" class="icon-button" type="button" aria-label="关闭">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        <div class="modal-body task-create-body">
+          <div class="task-create-section">
+            <label class="kv-label" for="task-title-input">名称</label>
+            <input type="text" id="task-title-input" class="task-create-input" placeholder="列表中显示的名称，如：认证模块改造" autocomplete="off" />
+          </div>
+          <div class="task-create-section">
+            <label class="kv-label" for="task-goal-input">目标</label>
+            <textarea id="task-goal-input" class="task-create-textarea" rows="4" placeholder="要交付什么、约束与验收标准… 写具体一些，便于 Agent 拆解与执行。"></textarea>
+          </div>
+
+          <div class="task-advanced-wrap">
+            <button type="button" id="task-advanced-toggle" class="task-advanced-toggle" aria-expanded="false" aria-controls="task-advanced-panel">
+              <span class="task-adv-chevron" aria-hidden="true">▸</span>
+              <span class="task-advanced-toggle-title">高级 · 手动添加工作步骤</span>
+              <span class="task-advanced-toggle-hint">点击展开</span>
+            </button>
+            <div id="task-advanced-panel" class="task-advanced-panel" hidden>
+              <div class="task-advanced-inner">
+                <p class="task-field-hint task-advanced-explainer">一般不必填写。若你已有明确里程碑，可在此预置；之后仍可在任务详情里增删改。</p>
+                <div id="task-work-item-inputs" class="task-work-item-inputs"></div>
+                <button id="task-add-work-item" type="button" class="secondary-button small task-add-step-btn">+ 添加一步</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="task-create-section">
+            <label class="kv-label">协作成员</label>
+            <p class="task-field-hint">将加入关联房间；至少选一名 Agent 才有讨论对象。</p>
+            <div id="task-agent-chips" class="arena-selected-agent-chips task-agent-chips"></div>
+            <input type="text" id="task-agent-search" class="task-create-input task-agent-search" placeholder="搜索 Agent…" autocomplete="off" />
+            <div id="task-agent-list" class="arena-agent-selection-list task-agent-list-panel"></div>
+          </div>
+
+          <div class="task-create-section task-create-toggle-row">
+            <label class="task-linked-arena-toggle">
+              <input type="checkbox" id="task-create-arena-checkbox" checked />
+              <span class="task-toggle-title">同时创建协作房间</span>
+            </label>
+            <p class="task-field-hint task-toggle-hint">关闭则只保存任务，可稍后再关联房间与成员。</p>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <div></div>
+          <div class="modal-footer-right">
+            <button id="cancel-task-modal" class="secondary-button" type="button">取消</button>
+            <button id="save-task-modal" class="primary-button" type="button">创建</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      import("/webui/app.js?v=recovery-ui-3").catch(err => {
+        console.error("[MODULE LOAD ERROR]", err);
+        const el = document.getElementById("health-text");
+        if (el) el.textContent = "JS Error: " + err.message;
+        document.title = "ERROR: " + err.message;
+      });
+    </script>
+  </body>
+</html>

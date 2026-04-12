@@ -1,0 +1,21 @@
+{
+  "name": "cortex-wechat",
+  "version": "1.0.0",
+  "description": "WeChat iLink channel bridge for Cortex Agent",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --experimental-strip-types entry.ts",
+    "start": "node --experimental-strip-types entry.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.0",
+    "undici": "^5.29.0",
+    "weixin-agent-sdk": "^0.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.9.0"
+  }
+}

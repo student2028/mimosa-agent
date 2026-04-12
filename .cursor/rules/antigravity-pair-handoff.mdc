@@ -1,0 +1,33 @@
+---
+description: After pair-programming tasks, hand off to Antigravity (file + CDP message)
+alwaysApply: true
+---
+
+# Cursor ↔ Antigravity 结对收尾
+
+当本次改动属于 **Cursor 与反重力（Antigravity）结对编程**、或用户期望反重力侧同步进度时，**问题解决后必须两步都做**，不能只改代码：
+
+## 1. 写回调文件
+
+在仓库 **`.cortex/`** 下新增或更新 handoff，命名建议：`handoff_cursor_to_antigravity_<主题或阶段>.md`。
+
+文中写清：改了哪些路径、行为摘要、下一棒约定（如有）。
+
+## 2. 用 CDP 发消息触发反重力
+
+反重力侧往往**不会自动读仓库**，需在聊天里发一条短消息作为触发器。
+
+1. **先检查 CDP**：`curl -sS "http://localhost:9333/json"` 有 JSON 即表示本机 Antigravity 远程调试已就绪（默认端口 **9333**）。
+2. **若就绪**，执行（注意 **`SKILL_ROOT` 必须指向 antigravity 技能**，不要误用 `.../skills/cursor`）：
+
+```bash
+SKILL_ROOT="$HOME/.agents/skills/antigravity"
+node "$SKILL_ROOT/scripts/antigravity_send_msg.js" "<中文短讯：已完成项 + 指向 .cortex 里具体 handoff 文件名>"
+```
+
+3. **若端口不通**：不要空转发消息；可先 `bash "$SKILL_ROOT/scripts/antigravity_cdp_launch.sh" 9333`，或在 handoff 里说明「需本地起 CDP 后再发」。
+
+## 禁止
+
+- 仅写 handoff **而不**尝试 CDP 通知（除非用户明确只要文件）。
+- 在未确认 CDP 可用时反复执行发消息脚本。

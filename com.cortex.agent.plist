@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Cortex Agent Server — macOS launchd 配置
+
+  安装前请把下面 XML 中的 /path/to/mimosa-agent 全部替换为你本机克隆目录的绝对路径。
+
+  安装:
+    cp com.cortex.agent.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.cortex.agent.plist
+
+  卸载:
+    launchctl unload ~/Library/LaunchAgents/com.cortex.agent.plist
+    rm ~/Library/LaunchAgents/com.cortex.agent.plist
+
+  查看状态:
+    launchctl list | grep cortex
+
+  手动启动/停止:
+    launchctl start com.cortex.agent
+    launchctl stop com.cortex.agent
+
+  说明:
+    - KeepAlive: 崩溃后 launchd 自动重启
+    - ThrottleInterval: 两次重启之间最少 5 秒 (防止快速循环)
+    - ProcessType: Background 不会获得高优先级调度
+    - 日志输出到 logs/ 目录
+    - 开机自动启动 (作为当前用户的 LaunchAgent)
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.cortex.agent</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/path/to/mimosa-agent/start.sh</string>
+        <string>launchd-run</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/path/to/mimosa-agent</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PORT</key>
+        <string>8000</string>
+        <key>PATH</key>
+        <string>/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
+    </dict>
+
+    <!-- 崩溃自动重启 -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+
+    <!-- 两次重启之间最少 5 秒 -->
+    <key>ThrottleInterval</key>
+    <integer>5</integer>
+
+    <!-- 后台进程 -->
+    <key>ProcessType</key>
+    <string>Background</string>
+
+    <!-- 登录时立即自动启动 -->
+    <key>RunAtLoad</key>
+    <true/>
+
+    <!-- 日志 -->
+    <key>StandardOutPath</key>
+    <string>/path/to/mimosa-agent/logs/launchd-stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>/path/to/mimosa-agent/logs/launchd-stderr.log</string>
+</dict>
+</plist>
