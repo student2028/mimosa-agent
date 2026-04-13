@@ -7,7 +7,9 @@ to be independent of the running server state.
 
 import asyncio
 import contextlib
+import importlib
 import json
+import sys
 import time
 import pytest
 from types import SimpleNamespace
@@ -179,6 +181,25 @@ class TestNormalizeAgentProfile:
             "skills": ["coding", "analysis"],
         })
         assert result["skills"] == ["coding", "analysis"]
+
+
+class TestDebugRouteExposure:
+    """Debug routes should be opt-in for public deployments."""
+
+    def _load_server(self):
+        sys.modules.pop("server", None)
+        return importlib.import_module("server")
+
+    def test_debug_routes_disabled_by_default(self, monkeypatch):
+        monkeypatch.delenv("MIMOSA_ENABLE_DEBUG_ROUTES", raising=False)
+        server = self._load_server()
+        assert not any(getattr(route, "path", "").startswith("/debug/") for route in server.app.routes)
+        assert not any(tag.get("name") == "debug" for tag in (server.app.openapi_tags or []))
+
+    def test_debug_routes_enabled_with_env(self, monkeypatch):
+        monkeypatch.setenv("MIMOSA_ENABLE_DEBUG_ROUTES", "1")
+        server = self._load_server()
+        assert any(getattr(route, "path", "").startswith("/debug/") for route in server.app.routes)
 
 
 class TestProfilePromptInjection:

@@ -9,14 +9,66 @@ from typing import Optional
 from playwright.async_api import async_playwright, Playwright, Browser, BrowserContext, Page, Locator
 from playwright_stealth import Stealth
 
+from cortex.cookie_import import collect_cookies_from_chrome, load_cookies_json_file
+
 logger = logging.getLogger(__name__)
+
+
+def _resolve_chrome_executable(playwright: Playwright) -> str:
+    """
+    Pick a Chrome/Chromium binary for the detached CDP subprocess.
+
+    On Linux servers, ``chromium`` is often not on PATH while Playwright's
+    ``playwright install chromium`` browser exists under ~/.cache/ms-playwright/.
+    """
+    raw = os.environ.get("CHROME_PATH", "").strip()
+    if raw:
+        if os.path.isfile(raw):
+            return raw
+        logger.warning("CHROME_PATH is set but not a file (%s); using auto-detect", raw)
+
+    default_mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    if os.path.isfile(default_mac):
+        return default_mac
+
+    pw_exe = getattr(playwright.chromium, "executable_path", None)
+    if pw_exe and os.path.isfile(pw_exe):
+        return pw_exe
+
+    for candidate in (
+        "/usr/bin/google-chrome-stable",
+        "/usr/bin/google-chrome",
+        "/snap/bin/chromium",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+    ):
+        if os.path.isfile(candidate):
+            return candidate
+
+    return "chromium"
+
+
+def _chrome_extra_args() -> list[str]:
+    """Flags often required on Linux cloud VMs (Docker/root/missing user namespaces)."""
+    extra: list[str] = []
+    env = os.environ.get("PLAYWRIGHT_NO_SANDBOX", "").strip().lower()
+    want = env in ("1", "true", "yes", "on")
+    try:
+        if os.geteuid() == 0:
+            want = True
+    except AttributeError:
+        pass
+    if want:
+        extra.extend(["--no-sandbox", "--disable-setuid-sandbox"])
+    return extra
+
 
 class BrowserManager:
     """
     Singleton manager for a persistent Headless Chromium browser.
 
-    Maintains a persistent browser context with cookie injection and stealth,
-    plus a stateful active_page for sequential multi-step browser interactions.
+    Maintains a persistent browser context with optional local cookie import,
+    plus a stateful active page for sequential multi-step browser interactions.
 
     The active_page pattern enables the universal browser toolset:
       1. Agent calls browser_navigate → sets active_page
@@ -31,7 +83,7 @@ class BrowserManager:
         self.browser: Optional[Browser] = None
         self.context: Optional[BrowserContext] = None
 
-        # ── Active page state (for universal browser tools) ──
+        # ── Active page state for universal browser tools ──
         self._pages: list[Page] = []
         self._downloads: list[str] = []
         self._active_page: Optional[Page] = None
@@ -69,25 +121,18 @@ class BrowserManager:
         """Starts the playwright engine, launches browser and context via CDP."""
         headless_env = os.environ.get("PLAYWRIGHT_HEADLESS", "true").strip().lower()
         is_headless = headless_env in ("1", "true", "yes", "on")
-        
-        # Use system Chrome for better anti-detection; fall back to Playwright bundled Chromium
-        chrome_path = os.environ.get("CHROME_PATH", "")
-        if not chrome_path:
-            default = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-            if os.path.exists(default):
-                chrome_path = default
 
         try:
             self.playwright = await async_playwright().start()
             
-            # Persistent profile dir: cookies survive across restarts
+            # Keep browser state in a persistent profile directory.
             profile_dir = os.environ.get("CORTEX_PROFILE_DIR", os.path.expanduser("~/.cortex/playwright_profile"))
             os.makedirs(profile_dir, exist_ok=True)
             
             cdp_port = 9222
             cdp_url = f"http://localhost:{cdp_port}"
             
-            # Check if Chrome CDP is already alive (from previous daemon crash/restart)
+            # Reuse an existing CDP endpoint when available.
             cdp_alive = False
             try:
                 urllib.request.urlopen(f"{cdp_url}/json/version", timeout=1)
@@ -96,8 +141,11 @@ class BrowserManager:
                 pass
                 
             if not cdp_alive:
-                logger.info("No active Chrome CDP session found. Spawning detached Chromium process.")
-                chrome_exec = chrome_path or "chromium"
+                chrome_exec = _resolve_chrome_executable(self.playwright)
+                logger.info(
+                    "No active Chrome CDP session found. Spawning detached Chromium: %s",
+                    chrome_exec,
+                )
                 cmd = [
                     chrome_exec,
                     f"--remote-debugging-port={cdp_port}",
@@ -106,7 +154,8 @@ class BrowserManager:
                     "--disable-dev-shm-usage",
                     "--test-type",
                     "--no-first-run",
-                    "--no-default-browser-check"
+                    "--no-default-browser-check",
+                    *_chrome_extra_args(),
                 ]
                 if is_headless:
                     cmd.extend(["--headless=new", "--window-size=1280,800"])
@@ -114,10 +163,10 @@ class BrowserManager:
                     cmd.extend(["--window-position=0,0", "--window-size=1280,800"])
 
                 subprocess.Popen(
-                    cmd, 
-                    start_new_session=True, 
-                    stdout=subprocess.DEVNULL, 
-                    stderr=subprocess.DEVNULL
+                    cmd,
+                    start_new_session=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
                 )
                 
                 # Wait for CDP to boot
@@ -130,7 +179,11 @@ class BrowserManager:
                         time.sleep(0.5)
                         
                 if not cdp_alive:
-                    raise RuntimeError("Failed to start detached Chromium process via CDP.")
+                    raise RuntimeError(
+                        "Failed to start detached Chromium process via CDP. "
+                        "Try: `playwright install chromium`, or set CHROME_PATH to your Chrome/Chromium binary. "
+                        "On Linux cloud VMs also try PLAYWRIGHT_NO_SANDBOX=1."
+                    )
             else:
                 logger.info(f"Reattached to existing Chromium process on port {cdp_port}")
 
@@ -138,9 +191,7 @@ class BrowserManager:
             self.browser = await self.playwright.chromium.connect_over_cdp(cdp_url)
             self.context = self.browser.contexts[0] if self.browser.contexts else await self.browser.new_context()
             
-            # Globally grant all intrusive permissions to prevent native Chrome popups
-            # Protocol handlers (like SiliconFlow's "wants to open an app") may still prompt 
-            # if they aren't explicitly blockable by grant_permissions, but this covers 99%.
+            # Grant common browser permissions up front to reduce automation prompts.
             permissions = [
                 'geolocation', 'microphone', 'camera', 'notifications', 
                 'midi', 'midi-sysex', 'background-sync', 
@@ -150,66 +201,61 @@ class BrowserManager:
             
             logger.info(f"Persistent Playwright CDP connection started (headless={is_headless}).")
             
-            # Setup tab and download tracking
+            # Set up tab and download tracking.
             self.context.on("page", self._on_new_page)
             for page in self.context.pages:
                 self._on_new_page(page)
             
-            # Inject existing machine cookies to easily bypass CAPTCHAs and appear authenticated
+            # Optionally import cookies: macOS/Linux Chrome DB, and/or JSON (for server sync).
             if os.environ.get("CORTEX_IMPORT_CHROME_COOKIES") == "1":
                 await self._inject_local_cookies()
-            
+            json_path = os.environ.get("CORTEX_IMPORT_COOKIES_JSON", "").strip()
+            if json_path:
+                await self._inject_cookies_from_json(json_path)
+
         except Exception as e:
             logger.error(f"Failed to start Playwright: {e}")
             raise
 
     async def _inject_local_cookies(self):
-        """Harvests cookies from the user's local Chrome using browser_cookie3 and injects them."""
-        import glob
-        import browser_cookie3
-        from urllib.parse import urlparse
-
-        chrome_cookie_paths = glob.glob(os.path.expanduser("~/Library/Application Support/Google/Chrome/*/Cookies"))
-        # If home directory expansion fails or maps to an abstracted environment, 
-        # fallback to explicit standard macOS path:
-        if not chrome_cookie_paths:
-            import getpass
-            user = getpass.getuser()
-            chrome_cookie_paths = glob.glob(f"/Users/{user}/Library/Application Support/Google/Chrome/*/Cookies")
-            
+        """Load selected cookies from local Chrome profiles into the browser context."""
         targets = ["google.com", "xiaohongshu.com"]
-        imported_cookies = []
-        
-        for path in chrome_cookie_paths:
-            try:
-                for domain in targets:
-                    cj = browser_cookie3.chrome(cookie_file=path, domain_name=domain)
-                    for c in cj:
-                        # Playwright format mapping
-                        cookie = {
-                            "name": c.name,
-                            "value": c.value,
-                            "domain": c.domain,
-                            "path": c.path,
-                            "secure": bool(c.secure),
-                        }
-                        if c.expires:
-                            cookie["expires"] = float(c.expires)
-                        imported_cookies.append(cookie)
-            except Exception as e:
-                logger.debug(f"Could not load cookies from {path}: {e}")
+        imported = collect_cookies_from_chrome(targets)
+        if not imported:
+            logger.warning(
+                "CORTEX_IMPORT_CHROME_COOKIES=1 but no cookies were read from Chrome profiles "
+                "(quit Chrome and retry, or use scripts/export_cortex_cookies.py + CORTEX_IMPORT_COOKIES_JSON)."
+            )
+            return
+        try:
+            await self.context.add_cookies(imported)
+            logger.info(
+                "Imported %s cookies from local Chrome profiles for targets: %s",
+                len(imported),
+                targets,
+            )
+        except Exception as e:
+            logger.warning("Failed to inject local cookies: %s", e)
 
-        if imported_cookies:
-            # Deduplicate by name and domain
-            unique_cookies = {}
-            for c in imported_cookies:
-                unique_cookies[f"{c['domain']}_{c['name']}"] = c
-                
-            try:
-                await self.context.add_cookies(list(unique_cookies.values()))
-                logger.info(f"Injected {len(unique_cookies)} authenticated cookies from system Chrome for targets: {targets}")
-            except Exception as e:
-                logger.warning(f"Failed to inject local cookies: {e}")
+    async def _inject_cookies_from_json(self, path: str):
+        """Load Playwright cookie JSON exported on another machine (e.g. Mac → Linux server)."""
+        expanded = os.path.expanduser(path)
+        if not os.path.isfile(expanded):
+            logger.warning("CORTEX_IMPORT_COOKIES_JSON is set but file not found: %s", expanded)
+            return
+        try:
+            cookies = load_cookies_json_file(expanded)
+        except Exception as e:
+            logger.warning("Failed to parse cookie JSON %s: %s", expanded, e)
+            return
+        if not cookies:
+            logger.warning("Cookie JSON contained no valid entries: %s", expanded)
+            return
+        try:
+            await self.context.add_cookies(cookies)
+            logger.info("Imported %s cookies from JSON file %s", len(cookies), expanded)
+        except Exception as e:
+            logger.warning("Failed to inject cookies from JSON: %s", e)
 
     def _on_new_page(self, page: Page):
         if page not in self._pages:
@@ -316,7 +362,7 @@ class BrowserManager:
 
     async def get_text(self, selector: str | None = None) -> str:
         """
-        Fast-path extraction of purely readable text, bypassing ARIA snapshot tree.
+        Fast-path extraction of purely readable text without building the ARIA snapshot tree.
         Strips invisible elements perfectly. Very token efficient.
         """
         page = await self.get_active_page()
@@ -469,4 +515,3 @@ class BrowserManager:
             await self.playwright.stop()
         BrowserManager._instance = None
         logger.info("Playwright shutdown complete.")
-

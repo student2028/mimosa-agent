@@ -3,12 +3,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
 
 class SettingsState extends ChangeNotifier {
+  static const String defaultBackendUrl = 'http://127.0.0.1:8000';
+  static const String defaultAuthToken = '';
+
   final ApiService _api = ApiService();
 
   String rules = '';
   String mcpConfig = '{"mcpServers": {}}';
-  String backendUrl = 'http://100.106.253.39:8000';
-  String authToken = 'Fm7aL13znKPnw6SMB0qwDjGouQ9-gcdp_HLd_halxro';
+  String backendUrl = defaultBackendUrl;
+  String authToken = defaultAuthToken;
   String envContent = '';
   bool envExists = false;
   String envStatus = '';
@@ -22,11 +25,8 @@ class SettingsState extends ChangeNotifier {
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    backendUrl =
-        prefs.getString('mimosa:backend-url') ?? 'http://100.106.253.39:8000';
-    authToken =
-        prefs.getString('mimosa:auth-token') ??
-        'Fm7aL13znKPnw6SMB0qwDjGouQ9-gcdp_HLd_halxro';
+    backendUrl = prefs.getString('mimosa:backend-url') ?? defaultBackendUrl;
+    authToken = prefs.getString('mimosa:auth-token') ?? defaultAuthToken;
     envContent = prefs.getString('mimosa:env-content') ?? '';
     envExists = prefs.getBool('mimosa:env-exists') ?? false;
     envStatus = prefs.getString('mimosa:env-status') ?? '';

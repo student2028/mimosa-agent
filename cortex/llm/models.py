@@ -1,8 +1,7 @@
 """
 Model Registry — model definitions and routing.
 
-Implements the extensive MODEL_* enums found in the core engine,
-supporting OpenAI, Anthropic, Google, xAI, DeepSeek, and custom models.
+Provides model definitions and routing metadata for supported providers.
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ from typing import Optional
 
 
 class ModelType(str, Enum):
-    """Model type classification (from MODEL_TYPE_* enums)."""
+    """Model type classification."""
     CHAT = "chat"
     COMPLETION = "completion"
     EMBED = "embed"
@@ -24,7 +23,7 @@ class ModelType(str, Enum):
 
 
 class ModelProvider(str, Enum):
-    """Model provider (inferred from MODEL_* prefixes)."""
+    """Model provider classification."""
     OPENAI = "openai"
     ANTHROPIC = "anthropic"
     GOOGLE = "google"
@@ -38,7 +37,7 @@ class ModelProvider(str, Enum):
     KIMI = "kimi"
     SILICONFLOW = "siliconflow"
     CUSTOM = "custom"
-    WINDSURF = "windsurf"  # internal models (SWE, Phoenix Alpha, etc.)
+    WINDSURF = "windsurf"  # Provider-defined Windsurf models.
 
 
 @dataclass
@@ -46,8 +45,7 @@ class ModelInfo:
     """
     Information about a single model.
 
-    Corresponds to the model routing logic in the core engine that maps
-    MODEL_* enum values to API endpoints and capabilities.
+    Stores the routing metadata needed to call a provider model.
     """
     name: str               # display name (e.g., "gpt-4o")
     model_id: str           # API model ID sent to the provider
@@ -69,10 +67,7 @@ class ModelRegistry:
     """
     Registry of available models.
 
-    In the original core engine, models are defined via protobuf enums
-    (MODEL_CHAT_GPT_4, MODEL_CLAUDE_4_SONNET, etc.) and routed to
-    different inference endpoints. This Python version provides a
-    simplified but extensible registry.
+    Provides a simplified but extensible registry for provider-backed models.
     """
 
     def __init__(self) -> None:
@@ -113,7 +108,6 @@ class ModelRegistry:
         Register known models with accurate context windows.
 
         Data sources:
-        - core engine internal design (MODEL_* enums)
         - Official provider documentation
         """
         builtins = [

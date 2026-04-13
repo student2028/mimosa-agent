@@ -22,11 +22,11 @@ FIXTURE_PATH = f"file://{os.path.abspath(os.path.join(os.path.dirname(__file__),
 async def run_eval():
     from cortex.providers import init_providers
     
-    # Load .env
+    # Load local environment overrides when present.
     load_dotenv(os.path.join(os.path.dirname(__file__), '..', '..', '.env'))
-    os.environ["CORTEX_HEADLESS"] = "false" # Use visible browser for real test
-    os.environ["CORTEX_IMPORT_CHROME_COOKIES"] = "0" # Disable browser_cookie3 to prevent import errors in CI
-    os.environ["CORTEX_PROFILE_DIR"] = "/tmp/cortex_dogfood_profile" # Avoid locking conflicts with running servers
+    os.environ["CORTEX_HEADLESS"] = "false"  # Use a visible browser for manual evaluation.
+    os.environ["CORTEX_IMPORT_CHROME_COOKIES"] = "0"  # Avoid local profile imports in CI-like environments.
+    os.environ["CORTEX_PROFILE_DIR"] = "/tmp/cortex_eval_profile"  # Keep this run isolated from normal browser state.
     
     config = CascadeConfig()
     
@@ -39,10 +39,10 @@ async def run_eval():
     else:
         print("Warning: ACTIVE_PROVIDER not configured correctly. Using defaults.")
         config.model = "gpt-4o-mini"
-        config.api_key = os.environ.get("OPENAI_API_KEY", "sk-mock")
+        config.api_key = os.environ.get("OPENAI_API_KEY", "mock-openai-key")
         config.api_base = os.environ.get("OPENAI_API_BASE", "https://api.openai.com/v1")
         
-    print(f"Dogfood using model: {config.model} via API: {config.api_base}")
+    print(f"Evaluation using model: {config.model} via API: {config.api_base}")
     
     config.system_prompt_append = (
         "You are a QA testing agent. I will give you a local web page. "
@@ -56,7 +56,7 @@ async def run_eval():
     reg.register(BrowserClickTool())
     reg.register(BrowserFillTool())
     
-    # Use real memory manager so engine.py doesn't crash on mocked lists
+    # Use the standard memory manager for an end-to-end evaluation run.
     from cortex.memory.runtime import build_memory_manager
     config.memory_file = os.path.join(os.path.dirname(__file__), 'temp_memory_dir')
     config.core_memory_file = os.path.join(os.path.dirname(__file__), 'temp_core_memory.json')
@@ -68,17 +68,17 @@ async def run_eval():
         memory_manager=mem_manager,
     )
     
-    print(f"Starting Dogfood Evaluation on {FIXTURE_PATH}")
+    print(f"Starting evaluation on {FIXTURE_PATH}")
     print("WARNING: This test will consume LLM tokens if OPENAI_API_KEY is valid.")
     
     msg = f"Please test the app at {FIXTURE_PATH}"
     
-    if config.api_key == "sk-mock":
+    if config.api_key == "mock-openai-key":
         print("Mock API Key detected. Skipping real run. Outputting mock summary instead.")
         print("To run for real, set OPENAI_API_KEY in your env.")
         return
 
-    # In Cortex, execute_async handles the entire execution loop natively
+    # execute_async runs the full agent loop for this evaluation.
     result = await executor.execute_async(msg)
     print("\n--- FINAL EVALUATION OUTPUT ---")
     print(result)

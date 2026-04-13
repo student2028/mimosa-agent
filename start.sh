@@ -13,11 +13,17 @@
 #    ./start.sh install      安装 launchd 服务 (开机自启)
 #    ./start.sh uninstall    卸载 launchd 服务
 # ═══════════════════════════════════════════════
+UV_DEFAULT_INDEX=https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple/ uv sync -v
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
+
+# uv 官方安装路径；非登录 SSH/cron 常缺此目录，导致「uv: command not found」
+export PATH="${HOME}/.local/bin:${PATH}"
+
+source "$SCRIPT_DIR/scripts/channel_env.sh"
 
 PORT="${PORT:-8000}"
 LOG_DIR="$SCRIPT_DIR/logs"
@@ -42,7 +48,8 @@ check_uv() {
 # ── 同步依赖 ──
 sync_deps() {
     echo -e "${CYAN}📦 同步 Python 依赖 (uv sync)...${NC}"
-    uv sync --quiet 2>&1 || { echo -e "${RED}✗ 依赖安装失败${NC}"; exit 1; }
+    UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple/}" \
+        uv sync -v 2>&1 || { echo -e "${RED}✗ 依赖安装失败${NC}"; exit 1; }
     echo -e "${GREEN}   ✓ 依赖就绪${NC}"
 }
 
@@ -129,7 +136,12 @@ print_channel_status() {
 # ── 启动飞书 Channel ──
 start_feishu() {
     FEISHU_DIR="$SCRIPT_DIR/feishu"
-    if [ -f "$FEISHU_DIR/.env" ] && [ -f "$FEISHU_DIR/package.json" ]; then
+    if [ -f "$FEISHU_DIR/package.json" ]; then
+        ensure_channel_env "$FEISHU_DIR"
+        if ! channel_dependencies_ready "$FEISHU_DIR"; then
+            echo -e "${YELLOW}⏭  飞书 Channel 依赖未安装，跳过 (请先执行: cd feishu && npm install)${NC}"
+            return 0
+        fi
         FEISHU_LOG="$LOG_DIR/feishu.log"
         FEISHU_PID_FILE="$LOG_DIR/feishu.pid"
         stop_channel_process "飞书 Channel " "$FEISHU_PID_FILE"
@@ -158,14 +170,19 @@ start_feishu() {
             rm -f "$FEISHU_PID_FILE"
         fi
     else
-        echo -e "${YELLOW}⏭  飞书 Channel 未配置，跳过 (需要 feishu/.env)${NC}"
+        echo -e "${YELLOW}⏭  飞书 Channel 未安装，跳过 (缺少 feishu/package.json)${NC}"
     fi
 }
 
 # ── 启动微信 Channel ──
 start_wechat() {
     WECHAT_DIR="$SCRIPT_DIR/wechat"
-    if [ -f "$WECHAT_DIR/.env" ] && [ -f "$WECHAT_DIR/package.json" ]; then
+    if [ -f "$WECHAT_DIR/package.json" ]; then
+        ensure_channel_env "$WECHAT_DIR"
+        if ! channel_dependencies_ready "$WECHAT_DIR"; then
+            echo -e "${YELLOW}⏭  微信 Channel 依赖未安装，跳过 (请先执行: cd wechat && npm install)${NC}"
+            return 0
+        fi
         WECHAT_LOG="$LOG_DIR/wechat.log"
         WECHAT_PID_FILE="$LOG_DIR/wechat.pid"
         stop_channel_process "微信 Channel " "$WECHAT_PID_FILE"
@@ -192,14 +209,14 @@ start_wechat() {
             rm -f "$WECHAT_PID_FILE"
         fi
     else
-        echo -e "${YELLOW}⏭  微信 Channel 未配置，跳过 (需要 wechat/.env)${NC}"
+        echo -e "${YELLOW}⏭  微信 Channel 未安装，跳过 (缺少 wechat/package.json)${NC}"
     fi
 }
 
 # ── 仅在未运行时拉起 IM Channel（守护进程定期补齐；避免误杀仍在运行的进程）──
 maybe_start_feishu() {
     FEISHU_DIR="$SCRIPT_DIR/feishu"
-    [ -f "$FEISHU_DIR/.env" ] && [ -f "$FEISHU_DIR/package.json" ] || return 0
+    [ -f "$FEISHU_DIR/package.json" ] || return 0
     FEISHU_PID_FILE="$LOG_DIR/feishu.pid"
     if [ -f "$FEISHU_PID_FILE" ]; then
         local p
@@ -213,7 +230,7 @@ maybe_start_feishu() {
 
 maybe_start_wechat() {
     WECHAT_DIR="$SCRIPT_DIR/wechat"
-    [ -f "$WECHAT_DIR/.env" ] && [ -f "$WECHAT_DIR/package.json" ] || return 0
+    [ -f "$WECHAT_DIR/package.json" ] || return 0
     WECHAT_PID_FILE="$LOG_DIR/wechat.pid"
     if [ -f "$WECHAT_PID_FILE" ]; then
         local p

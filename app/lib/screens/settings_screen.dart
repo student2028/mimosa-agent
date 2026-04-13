@@ -128,7 +128,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         const SizedBox(height: 12),
         _SettingsTile(
           label: '微信 Channel 登录',
-          subtitle: '获取授权链接，优先「用微信打开」完成 Claw 登录（凭证在服务端 ~/.openclaw）',
+          subtitle: '获取授权链接，并在微信中完成 Channel 授权登录',
           child: SizedBox(
             width: double.infinity,
             height: 48,

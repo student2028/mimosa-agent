@@ -1,11 +1,11 @@
 {
-    "name": "mimosa_app",
-    "short_name": "mimosa_app",
+    "name": "Mimosa",
+    "short_name": "Mimosa",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Flutter client for the Mimosa self-hosted agent stack.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

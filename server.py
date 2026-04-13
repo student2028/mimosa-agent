@@ -1454,7 +1454,6 @@ app = FastAPI(
         {"name": "schedules", "description": "定时任务 CRUD"},
         {"name": "arenas", "description": "多 Agent 竞技场"},
         {"name": "config", "description": "系统配置"},
-        {"name": "debug", "description": "调试页面"},
     ],
     lifespan=lifespan,
 )
@@ -1505,7 +1504,6 @@ from routes.tts import router as _tts_router
 from routes.cascade import router as _cascade_router
 from routes.schedules import router as _schedules_router
 from routes.arenas import router as _arenas_router
-from routes.debug import router as _debug_router
 from routes.chats import router as _chats_router
 from routes.app import router as _app_router
 from routes.wechat_login import router as _wechat_login_router
@@ -1521,10 +1519,14 @@ app.include_router(_tts_router)
 app.include_router(_cascade_router)
 app.include_router(_schedules_router)
 app.include_router(_arenas_router)
-app.include_router(_debug_router)
 app.include_router(_chats_router)
 app.include_router(_app_router)
 app.include_router(_wechat_login_router)
+
+if os.environ.get("MIMOSA_ENABLE_DEBUG_ROUTES", "").strip().lower() in ("1", "true", "yes", "on"):
+    from routes.debug import router as _debug_router
+
+    app.include_router(_debug_router)
 
 
 
@@ -2786,7 +2788,8 @@ def _load_app_config() -> dict:
         "latest_version": "1.0.0",
         "update_url": "",
         "announcement": "",
-        "server_url": f"http://43.142.141.43:{os.environ.get('PORT', '8000')}",
+        # Mobile / app clients; must be set by deployers (see .env.example: CORTEX_PUBLIC_BASE_URL).
+        "server_url": os.environ.get("CORTEX_PUBLIC_BASE_URL", "").strip().rstrip("/"),
         "features": {
             "tts_enabled": True,
             "arena_enabled": True,

@@ -243,7 +243,7 @@ def _friendly_error_message(exc: Exception) -> str:
         if "spend limit" in msg.lower():
             return "⚠️ API Key 消费限额已达上限，请到 OpenRouter 调整限额或充值。"
         return "⚠️ API 额度不足，请检查账户余额。"
-    # Generic fallback — still show the original error for debugging
+    # Generic fallback that preserves the original error message.
     return f"❌ 请求失败：{msg}"
 
 
@@ -326,7 +326,7 @@ class CascadeExecutor:
         self._last_completion_tokens = 0
         self._last_compaction_flush_fingerprint: str | None = None
         self.__utility_llm_client: LLMClient | None = None  # lazy init
-        self._llm_invocation_seq: int = 0  # prompt snapshot + debugging (per executor run)
+        self._llm_invocation_seq: int = 0  # Per-executor LLM invocation counter.
 
     @property
     def status(self) -> CascadeRunStatus:

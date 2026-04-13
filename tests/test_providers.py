@@ -45,7 +45,7 @@ class TestResolveModelSelection:
     def _make_context(self) -> tuple:
         """Create a test provider context."""
         cfg_map = {
-            "openai": {"provider": "openai", "api_key": "sk-123", "api_base": "https://api.openai.com/v1", "models": ["gpt-4o"]},
+            "openai": {"provider": "openai", "api_key": "openai-test-key", "api_base": "https://api.openai.com/v1", "models": ["gpt-4o"]},
             "anthropic": {"provider": "anthropic", "api_key": "anthro-key", "api_base": "https://api.anthropic.com", "models": ["claude-3-opus"]},
         }
         cfgs = list(cfg_map.values())
@@ -178,4 +178,3 @@ class TestDiscoverProviderNames:
             configs = _load_provider_configs()
             provider_names = [c["provider"] for c in configs]
             assert "testx" not in provider_names
-

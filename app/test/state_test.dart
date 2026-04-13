@@ -47,7 +47,8 @@ void main() {
     test('Initialization loads defaults', () async {
       final state = SettingsState();
       await Future.delayed(Duration(milliseconds: 50));
-      expect(state.backendUrl, 'http://100.106.253.39:8000');
+      expect(state.backendUrl, SettingsState.defaultBackendUrl);
+      expect(state.authToken, SettingsState.defaultAuthToken);
       expect(state.envContent, '');
       expect(state.envExists, false);
     });

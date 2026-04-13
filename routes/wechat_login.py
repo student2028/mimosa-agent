@@ -29,35 +29,46 @@ POLL_TIMEOUT = 38.0
 
 
 def _state_dir() -> Path:
-    return Path(
-        os.environ.get("OPENCLAW_STATE_DIR", "").strip()
+    explicit = (
+        os.environ.get("MIMOSA_STATE_DIR", "").strip()
+        or os.environ.get("OPENCLAW_STATE_DIR", "").strip()
         or os.environ.get("CLAWDBOT_STATE_DIR", "").strip()
-        or (Path.home() / ".openclaw")
     )
+    if explicit:
+        return Path(explicit)
+    return Path.home() / ".mimosa"
 
 
 def _weixin_root() -> Path:
-    d = _state_dir() / "openclaw-weixin"
+    d = _state_dir() / "mimosa-weixin"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
+def _legacy_weixin_root() -> Path:
+    return _state_dir() / "openclaw-weixin"
+
+
 def _load_route_tag() -> str | None:
-    try:
-        cfg = _state_dir() / "openclaw.json"
-        if not cfg.is_file():
-            return None
-        raw = json.loads(cfg.read_text("utf-8"))
-        section = (raw.get("channels") or {}).get("openclaw-weixin")
-        if not section:
-            return None
-        tag = section.get("routeTag")
-        if isinstance(tag, int):
-            return str(tag)
-        if isinstance(tag, str) and tag.strip():
-            return tag.strip()
-    except (OSError, json.JSONDecodeError, TypeError):
-        pass
+    candidates = [
+        (_state_dir() / "mimosa.json", "mimosa-weixin"),
+        (_state_dir() / "openclaw.json", "openclaw-weixin"),
+    ]
+    for cfg, section_name in candidates:
+        try:
+            if not cfg.is_file():
+                continue
+            raw = json.loads(cfg.read_text("utf-8"))
+            section = (raw.get("channels") or {}).get(section_name)
+            if not section:
+                continue
+            tag = section.get("routeTag")
+            if isinstance(tag, int):
+                return str(tag)
+            if isinstance(tag, str) and tag.strip():
+                return tag.strip()
+        except (OSError, json.JSONDecodeError, TypeError):
+            continue
     return None
 
 
@@ -257,7 +268,7 @@ async def wechat_login_qr_start() -> dict[str, Any]:
 async def wechat_login_qr_status(
     session_id: str = Query(..., min_length=8),
 ) -> dict[str, Any]:
-    """Poll login progress; on confirmed persists credentials to openclaw-weixin (same as CLI login)."""
+    """Poll login progress and persist credentials to the local WeChat channel state directory."""
     _purge_sessions()
     sess = _sessions.get(session_id)
     if not sess:

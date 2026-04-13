@@ -1,17 +1,73 @@
-# mimosa_app
+# Mimosa App
 
-A new Flutter project.
+This directory contains the Flutter client for Mimosa. The app talks to a running Mimosa backend over HTTP and SSE.
 
-## Getting Started
+## Prerequisites
 
-This project is a starting point for a Flutter application.
+- Flutter SDK 3.11+
+- Xcode for iOS/macOS builds
+- Android Studio or Android SDK for Android builds
+- A running Mimosa backend
 
-A few resources to get you started if this is your first Flutter project:
+## Start the Backend First
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+From the repository root:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+cp .env.example .env
+./start.sh
+```
+
+Confirm the backend is reachable in a browser at [http://127.0.0.1:8000](http://127.0.0.1:8000).
+
+Then, from the repository root, fetch the API token:
+
+```bash
+cat .cortex/auth_token
+```
+
+## Install App Dependencies
+
+From this `app/` directory:
+
+```bash
+flutter pub get
+```
+
+## Run the App
+
+Examples:
+
+```bash
+flutter run -d macos
+flutter run -d ios
+flutter run -d android
+```
+
+## Configure the App
+
+On first launch, open the app settings and configure:
+
+- `后端地址`
+- `认证令牌`
+
+Recommended backend URLs:
+
+- Same machine desktop build: `http://127.0.0.1:8000`
+- Android emulator: `http://10.0.2.2:8000`
+- iOS simulator: `http://127.0.0.1:8000`
+- Physical device on the same LAN: `http://<your-computer-ip>:8000`
+
+The token should be the value from `.cortex/auth_token` or your custom `CORTEX_API_KEY`.
+
+## Notes
+
+- The Flutter app does not auto-fetch the token from `/v1/auth/token` on remote devices.
+- If the app can open the server but file previews or streamed responses fail, the backend URL is usually wrong for that device.
+- The app persists the backend URL and token in local `SharedPreferences`.
+
+## Tests
+
+```bash
+flutter test
+```

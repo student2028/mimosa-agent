@@ -1,6 +1,6 @@
 # Contributing to Mimosa
 
-感谢你对 Cortex 项目的兴趣！以下是参与开发的基本指南。
+感谢你对 Mimosa 项目的兴趣！以下是参与开发的基本指南。
 
 ## 📋 前置条件
 
@@ -42,16 +42,15 @@ mimosa-agent/
 │   ├── trajectory.py      # 执行轨迹追踪
 │   ├── memory/            # 记忆系统 (Core + Archival)
 │   ├── scheduler/         # 定时任务调度
-│   └── tools/             # 51 内置工具
+│   └── tools/             # 内置工具集
 ├── routes/                # 12 个 API 路由模块
 │   ├── auth.py            # 认证
 │   ├── memories.py        # 记忆 CRUD
 │   ├── skills.py          # 技能管理
 │   ├── arenas.py          # 竞技场
 │   ├── schedules.py       # 定时任务
-│   ├── debug.py           # 调试页面
 │   └── ...                # 更多
-├── tests/                 # 测试 (1219+ passed)
+├── tests/                 # 测试
 ├── webui/                 # 前端 WebUI
 └── start.sh               # 启动脚本
 ```
@@ -119,12 +118,6 @@ test: 添加/修改测试
 docs: 文档更新
 chore: 构建/工具链变更
 ```
-
-## 🔍 API 文档
-
-启动服务后访问:
-- **Swagger UI**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
 
 ## ⚠️ 注意事项
 

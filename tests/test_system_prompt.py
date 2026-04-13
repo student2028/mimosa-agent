@@ -9,24 +9,25 @@ class TestBuildSystemPrompt:
     """Tests for system prompt generation."""
 
     def test_returns_string_by_default(self):
-        """build_system_prompt returns a non-empty string when caching is off."""
+        """build_system_prompt returns a non-empty public-safe prompt."""
         prompt = build_system_prompt()
         assert isinstance(prompt, str)
-        assert len(prompt) > 100  # Should be a substantial prompt
+        assert len(prompt) > 50
+        assert "AI coding assistant" in prompt
 
     def test_prompt_caching_blocks(self):
-        """With use_prompt_caching, static rules are a cached text block."""
+        """With use_prompt_caching, static and dynamic content remain separated."""
         blocks = build_system_prompt(use_prompt_caching=True)
         assert isinstance(blocks, list)
         assert blocks[0]["type"] == "text"
         assert blocks[0].get("cache_control") == {"type": "ephemeral"}
-        assert len(blocks[0]["text"]) > 100
+        assert len(blocks[0]["text"]) > 50
         assert "## Environment" not in blocks[0]["text"]
         assert "### Media and remote client URLs" not in blocks[0]["text"]
         assert blocks[1]["type"] == "text"
         assert "## Environment" in blocks[1]["text"]
         assert "### Media and remote client URLs" in blocks[1]["text"]
-        assert len(blocks[0]["text"]) < 7000
+        assert len(blocks[0]["text"]) < 4000
 
     def test_includes_workspace(self):
         """Workspace paths appear in the prompt."""
@@ -71,18 +72,17 @@ class TestBuildSystemPrompt:
             assert p in prompt
 
     def test_includes_output_efficiency(self):
-        """Phase 4: Output Efficiency block is present verbatim."""
+        """The public prompt still asks for concise output."""
         prompt = build_system_prompt()
-        assert "### Output Efficiency" in prompt
-        assert "Go straight to the point" in prompt
-        assert "This does not apply to code, tool calls, or data extraction" in prompt
+        assert "## Working Style" in prompt
+        assert "Keep answers concise" in prompt
 
     def test_contains_refactored_sections(self):
-        """The optimized prompt keeps key behavior sections grouped."""
+        """The public prompt keeps high-level sections grouped."""
         prompt = build_system_prompt()
-        assert "### Response Formatting" in prompt
-        assert "### Specialized Behaviors" in prompt
-        assert "### Verification and Recovery" in prompt
+        assert "## Working Style" in prompt
+        assert "## Tool Use" in prompt
+        assert "## Safety" in prompt
 
     def test_media_remote_client_urls_v1_fs(self):
         """Remote UI must use /v1/fs URLs; never only bare paths."""
@@ -92,7 +92,7 @@ class TestBuildSystemPrompt:
         assert "URL-encoded" in prompt
 
     def test_media_example_uses_cortex_public_base_url(self, monkeypatch):
-        """Optional CORTEX_PUBLIC_BASE_URL adds a concrete example without hardcoding in code."""
+        """Optional CORTEX_PUBLIC_BASE_URL adds a concrete file URL example."""
         monkeypatch.setenv("CORTEX_PUBLIC_BASE_URL", "http://example.test:9000")
         prompt = build_system_prompt()
         assert "http://example.test:9000/v1/fs" in prompt

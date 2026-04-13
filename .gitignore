@@ -5,6 +5,7 @@
 
 # ─── Python ───
 __pycache__/
+.pytest_cache/
 *.pyc
 *.pyo
 *.egg-info/
@@ -22,6 +23,9 @@ logs/
 
 # ─── 运行时数据 ───
 .cortex/
+# 从本机导出的浏览器 Cookie（勿提交）
+cortex_exported_cookies.json
+*_exported_cookies.json
 cortex.db
 *.pid
 *.db-journal
@@ -42,6 +46,7 @@ Thumbs.db
 
 # ─── IDE ───
 .vscode/
+.cursor/
 .idea/
 *.swp
 *.swo

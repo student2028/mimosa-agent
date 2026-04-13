@@ -183,7 +183,7 @@ class ClaudeCodeAdapter(AgentAdapter):
                         child_env["CLAUDE_CODE_OPENAI_BASE_URL"] = api_base
                         child_env["CLAUDE_CODE_OPENAI_API_KEY"] = api_key
                         child_env["OPENAI_API_KEY"] = api_key
-                        child_env["ANTHROPIC_API_KEY"] = "sk-ant-dummy-key"
+                        child_env["ANTHROPIC_API_KEY"] = "anthropic-dummy-key"
                         
                         # Set telemetry disable flags
                         child_env["CLAUDE_CODE_DISABLE_TELEMETRY"] = "1"

@@ -7,16 +7,17 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
+  static const String defaultBackendUrl = 'http://127.0.0.1:8000';
+  static const String defaultAuthToken = '';
+
   Future<String> _getBaseUrl() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('mimosa:backend-url') ??
-        'http://100.106.253.39:8000';
+    return prefs.getString('mimosa:backend-url') ?? defaultBackendUrl;
   }
 
   Future<String> _getAuthToken() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('mimosa:auth-token') ??
-        'Fm7aL13znKPnw6SMB0qwDjGouQ9-gcdp_HLd_halxro';
+    return prefs.getString('mimosa:auth-token') ?? defaultAuthToken;
   }
 
   /// Build headers map with optional auth token + custom headers.

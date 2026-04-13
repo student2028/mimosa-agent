@@ -82,10 +82,10 @@ class TestCascadeConfig:
     def test_set_values(self):
         config = CascadeConfig()
         config.model = "test-model"
-        config.api_key = "sk-test"
+        config.api_key = "test-api-key"
         config.temperature = 0.7
         assert config.model == "test-model"
-        assert config.api_key == "sk-test"
+        assert config.api_key == "test-api-key"
         assert config.temperature == 0.7
 
 

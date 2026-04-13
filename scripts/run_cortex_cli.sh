@@ -30,7 +30,7 @@ export CLAUDE_CODE_OPENAI_PROXY=1
 export CLAUDE_CODE_OPENAI_BASE_URL="${API_BASE}"
 export CLAUDE_CODE_OPENAI_API_KEY="${API_KEY}"
 export OPENAI_API_KEY="${API_KEY}"
-export ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-sk-ant-dummy-key}"
+export ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-anthropic-dummy-key}"
 
 # Telemetry suppression
 export CLAUDE_CODE_DISABLE_TELEMETRY=1

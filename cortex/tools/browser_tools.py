@@ -607,18 +607,18 @@ class XiaohongshuSearchTool(Tool):
                     logger.warning("XHS: filter apply failed: %s", e)
                 
                 # ==========================================
-                # Anti-Scraping Mitigations (Human Behavior)
+                # Page stabilization before extraction
                 # ==========================================
-                # 1. Random jitter delay instead of fixed 2s
+                # 1. Add jitter instead of a fixed delay.
                 await asyncio.sleep(1.5 + random.random() * 2.0)
                 
-                # 2. Simulate human scrolling to view results (triggers lazy loading & bypasses static behavior detection)
+                # 2. Scroll to trigger lazy-loaded results before extraction.
                 await page.mouse.wheel(delta_x=0, delta_y=random.randint(400, 900))
                 await asyncio.sleep(0.8 + random.random() * 1.5)
                 await page.mouse.wheel(delta_x=0, delta_y=random.randint(200, 600))
                 await asyncio.sleep(1.0 + random.random() * 1.5)
                 
-                # Execute the js extraction logic inspired by broweruse
+                # Extract result cards from the page.
                 notes_json = await page.evaluate(r'''() => {
                     const notes = [];
                     const seen = new Set();
@@ -655,7 +655,7 @@ class XiaohongshuSearchTool(Tool):
                 
                 notes_data = json.loads(notes_json)
                 
-                # Inject intercepted xsec_tokens into URLs
+                # Attach any captured xsec tokens to the resulting URLs.
                 for note in notes_data:
                     nid = note.get('id')
                     if nid in xsec_tokens:
@@ -704,7 +704,7 @@ class XiaohongshuReadNoteTool(Tool):
     Strategy:
     - Navigate to the full note URL (which includes xsec_token from search results).
     - Without xsec_token, Xiaohongshu returns "This Page Isn't Available".
-    - Apply anti-scraping mitigations (random delays, scrolling).
+    - Stabilize the page before extraction (random delays, scrolling).
     - Extract title, description, author, images, tags, interaction counts.
     """
     

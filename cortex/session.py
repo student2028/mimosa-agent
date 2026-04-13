@@ -1,13 +1,12 @@
 """
 Session management for concurrent Cascade conversations.
 
-Architecture based on the CascadeManager (internal):
+This module manages conversation sessions and their execution state.
 
-    CascadeManager (Go)          →  SessionManager (Python)
-    ├── CascadeRunState           →  CascadeRunState enum
-    ├── map[id]*CascadeSession    →  dict[str, CascadeSession]
-    ├── sync.Mutex                →  threading.Lock
-    └── sync.WaitGroup            →  (not needed, sessions are independent)
+The Python implementation keeps the same core responsibilities:
+    - track sessions by ID
+    - manage execution state transitions
+    - retain executor/config/history references per session
 
 Each CascadeSession holds:
     - cascade_id (unique identifier)
@@ -36,14 +35,14 @@ logger = logging.getLogger(__name__)
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# State Machine (from Cortex CascadeRunState)
+# Session state machine
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 class CascadeRunState(str, Enum):
     """
     Cascade session state machine.
 
-    Transitions (from core engine internal design):
+    Valid transitions:
         IDLE → RUNNING      (user sends message)
         RUNNING → BUSY      (tool executing)
         BUSY → RUNNING      (tool finished)

@@ -128,13 +128,19 @@ async function loadDefaultSdk(): Promise<WeixinSdkLike> {
 
 function resolveStateDir(): string {
   return (
+    process.env.MIMOSA_STATE_DIR?.trim() ||
     process.env.OPENCLAW_STATE_DIR?.trim() ||
     process.env.CLAWDBOT_STATE_DIR?.trim() ||
-    path.join(os.homedir(), ".openclaw")
+    path.join(os.homedir(), ".mimosa")
   );
 }
 
 function resolveWeixinStateDir(): string {
+  const baseDir = resolveStateDir();
+  return path.join(baseDir, "mimosa-weixin");
+}
+
+function resolveLegacyWeixinStateDir(): string {
   return path.join(resolveStateDir(), "openclaw-weixin");
 }
 
@@ -201,7 +207,18 @@ async function listStoredWeixinAccountIds(): Promise<string[]> {
       ? parsed.filter((value): value is string => typeof value === "string" && value.trim() !== "")
       : [];
   } catch {
-    return [];
+    try {
+      const raw = await fs.readFile(
+        path.join(resolveLegacyWeixinStateDir(), "accounts.json"),
+        "utf-8"
+      );
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter((value): value is string => typeof value === "string" && value.trim() !== "")
+        : [];
+    } catch {
+      return [];
+    }
   }
 }
 
@@ -215,13 +232,27 @@ async function loadStoredWeixinAccountRecord(
     return primary;
   }
 
+  const legacy = await readJsonObjectFile<Record<string, unknown>>(
+    path.join(resolveLegacyWeixinStateDir(), "accounts", `${normalizedAccountId}.json`)
+  );
+  if (legacy) {
+    return legacy;
+  }
+
   const rawAccountId = deriveRawAccountId(normalizedAccountId);
   if (!rawAccountId) {
     return null;
   }
 
-  return readJsonObjectFile<Record<string, unknown>>(
+  const rawPrimary = await readJsonObjectFile<Record<string, unknown>>(
     path.join(resolveAccountsDir(), `${rawAccountId}.json`)
+  );
+  if (rawPrimary) {
+    return rawPrimary;
+  }
+
+  return readJsonObjectFile<Record<string, unknown>>(
+    path.join(resolveLegacyWeixinStateDir(), "accounts", `${rawAccountId}.json`)
   );
 }
 
