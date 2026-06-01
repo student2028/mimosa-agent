@@ -2062,7 +2062,6 @@ class CascadeExecutor:
         ctx.metadata["llm_client"] = self.llm_client
         ctx.metadata["model"] = self.config.model
         ctx.metadata["server_port"] = int(os.environ.get("PORT", 8000))
-        ctx.metadata["swarm_worker_role"] = getattr(self.config, "swarm_worker_role", "") or ""
         ctx.metadata["executor"] = self
         return ctx
 
@@ -2190,147 +2189,9 @@ class CascadeExecutor:
 
 
 def register_default_tools(registry: ToolRegistry) -> None:
-    """
-    Register all default tools.
+    from cortex.tools.defaults import register_default_tools as _register_default_tools
 
-    Implements the core component registration during CascadeManager init.
-    Registers all built-in tools (file, search, terminal, agent, analysis,
-    testing/deploy, memory, utilities, multi-agent).
-    """
-    from cortex.tools.agent_tools import (
-        AskUserQuestionTool, CoreMemoryAppendTool, CoreMemoryReplaceTool,
-        FinishTool, UpdatePlanTool,
-    )
-    from cortex.tools.todo_tool import TodoWriteTool
-    from cortex.tools.command_tools import (
-        CommandStatusTool,
-        RunCommandTool,
-        SendCommandInputTool,
-    )
-    from cortex.tools.file_tools import (
-        FindTool,
-        ListDirectoryTool,
-        ReplaceFileContentTool,
-        ViewFileTool,
-        WriteToFileTool,
-    )
-    from cortex.tools.search_tools import GrepSearchTool
-    from cortex.tools.advanced_tools import (
-        CompileTool,
-        GitCommitTool,
-        LintDiffTool,
-        ReadTerminalTool,
-        ReadUrlContentTool,
-        SearchWebTool,
-        ViewCodeItemTool,
-    )
-    from cortex.tools.extra_tools import (
-        CheckDeployStatusTool,
-        ClipboardTool,
-        CreateRecipeTool,
-        CreateSkillTool,
-        DeepThinkTool,
-        DoTestingTool,
-        DeployWebAppTool,
-        EditNotebookTool,
-        FindAllReferencesTool,
-        InformTool,
-        NotifyWeChatTool,
-        NotifyUserTool,
-        ProxyWebServerTool,
-        ReadNotebookTool,
-        RelatedFilesTool,
-        ReportBugsTool,
-        SuggestedResponsesTool,
-        ViewContentChunkTool,
-        ViewFileOutlineTool,
-    )
-    from cortex.tools.subagent import (
-        GetSubagentResultTool,
-        ParallelSubagentTool,
-        TaskSubagentTool,
-    )
-    from cortex.tools.memory_tools import (
-        MemorySaveTool,
-        MemorySearchTool,
-        MemoryGetTool,
-        MemoryListTool,
-        MemoryDeleteTool,
-        MemoryImportTool,
-    )
-
-    tools = [
-        # ── File operations (8) ──
-        ViewFileTool(),
-        WriteToFileTool(),
-        ListDirectoryTool(),
-        FindTool(),
-        ReplaceFileContentTool(),
-        ViewFileOutlineTool(),
-        ViewContentChunkTool(),
-        RelatedFilesTool(),
-        # ── Search (3) ──
-        GrepSearchTool(),
-        SearchWebTool(),
-        ReadUrlContentTool(),
-        FindAllReferencesTool(),
-        # ── Terminal (4) ──
-        RunCommandTool(),
-        CommandStatusTool(),
-        SendCommandInputTool(),
-        ReadTerminalTool(),
-        # ── Agent (6) ──
-        AskUserQuestionTool(),
-        FinishTool(),
-        UpdatePlanTool(),
-        TodoWriteTool(),
-        DeepThinkTool(),
-        InformTool(),
-        SuggestedResponsesTool(),
-        # ── Code Analysis (5) ──
-        ViewCodeItemTool(),
-        CompileTool(),
-        ReportBugsTool(),
-        GitCommitTool(),
-        LintDiffTool(),
-        # ── Testing & deploy (3) ──
-        DoTestingTool(),
-        DeployWebAppTool(),
-        CheckDeployStatusTool(),
-        # ── Memory (8: 2 core + 6 unified) ──
-        CoreMemoryAppendTool(),
-        CoreMemoryReplaceTool(),
-        MemorySaveTool(),
-        MemorySearchTool(),
-        MemoryGetTool(),
-        MemoryListTool(),
-        MemoryDeleteTool(),
-        MemoryImportTool(),
-        # ── Utilities (5) ──
-        ClipboardTool(),
-        ReadNotebookTool(),
-        EditNotebookTool(),
-        CreateRecipeTool(),
-        ProxyWebServerTool(),
-        # ── Multi-Agent (8) ──
-        TaskSubagentTool(),
-        GetSubagentResultTool(),
-        ParallelSubagentTool(),
-        # ── Schedule & sleep (3) ──
-        # ── Skill & Notify (2) ──
-        CreateSkillTool(),
-        NotifyUserTool(),
-        NotifyWeChatTool(),
-        # ── Work Items (3) ──
-        # ── IDE Bridge (1) ──
-        # ── Universal Browser (10) ──
-    ]
-
-
-    for tool in tools:
-        registry.register(tool)
-
-    logger.info(f"Registered {len(tools)} default tools")
+    _register_default_tools(registry)
 
 
 def register_mcp_tools(

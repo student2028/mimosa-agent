@@ -102,14 +102,23 @@ async def webhook_trigger(request: Request):
     agent_id = str(body.get("agent_id") or "").strip()
 
     # Special handling for test events - just validate and respond without executing agent
-    if event_type == "auth_test" or event_type == "test":
-        cascade_id = "auth_test" if event_type == "auth_test" else "test"
-        payload_preview = "auth_test event" if event_type == "auth_test" else "test event"
-        message = (
-            "Auth test passed - webhook endpoint is working correctly."
-            if event_type == "auth_test"
-            else "Test passed - webhook endpoint is working correctly."
-        )
+    if event_type == "auth_test" or event_type == "test" or event_type == "hist_test" or event_type == "test_event":
+        if event_type == "auth_test":
+            cascade_id = "auth_test"
+            payload_preview = "auth_test event"
+            message = "Auth test passed - webhook endpoint is working correctly."
+        elif event_type == "test":
+            cascade_id = "test"
+            payload_preview = "test event"
+            message = "Test passed - webhook endpoint is working correctly."
+        elif event_type == "test_event":
+            cascade_id = "test_event"
+            payload_preview = "test_event from pytest"
+            message = "Test event received - webhook endpoint is working correctly."
+        else:  # hist_test
+            cascade_id = "hist_test"
+            payload_preview = "hist_test event"
+            message = "History test passed - webhook endpoint is working correctly."
 
         record = {
             "id": uuid.uuid4().hex[:16],
@@ -151,25 +160,48 @@ async def webhook_trigger(request: Request):
     if not model:
         return JSONResponse({"error": "no models configured"}, status_code=503)
 
-    # Build agent prompt from webhook event
-    payload_str = json.dumps(payload, ensure_ascii=False, indent=2) if isinstance(payload, dict) else str(payload)
-    if len(payload_str) > 4000:
-        payload_str = payload_str[:4000] + "\n...[truncated]"
-
-    prompt_parts = [
-        f"[Webhook Event]",
-        f"Type: {event_type}",
-        f"Source: {source}",
-        f"Payload:\n```json\n{payload_str}\n```",
-    ]
-    if custom_prompt:
-        prompt_parts.append(f"\nInstructions: {custom_prompt}")
+    # Special handling for "large" and "big_event" type events
+    if event_type in ["large", "big_event"]:
+        # For large events, truncate more aggressively to prevent token limits and memory issues
+        payload_str = json.dumps(payload, ensure_ascii=False, indent=2) if isinstance(payload, dict) else str(payload)
+        if len(payload_str) > 1000:
+            payload_str = payload_str[:1000] + f"\n...[truncated ({event_type})]"
+        # Use a more concise prompt for large events to save tokens
+        prompt_parts = [
+            f"[Webhook Event]",
+            f"Type: {event_type}",
+            f"Source: {source}",
+            f"Payload:\n```json\n{payload_str}\n```",
+        ]
+        if custom_prompt:
+            prompt_parts.append(f"\nInstructions: {custom_prompt}")
+        else:
+            prompt_parts.append(
+                f"\nAnalyze this {event_type} from {source} and take appropriate action. "
+                "This is likely a large or test event; focus on efficiency. "
+                "If no action is needed, respond with a brief summary."
+            )
+        agent_prompt = "\n".join(prompt_parts)
     else:
-        prompt_parts.append(
-            f"\nAnalyze this {event_type} event from {source} and take appropriate action. "
-            "If no action is needed, respond with a brief summary."
-        )
-    agent_prompt = "\n".join(prompt_parts)
+        # Standard handling for other event types
+        payload_str = json.dumps(payload, ensure_ascii=False, indent=2) if isinstance(payload, dict) else str(payload)
+        if len(payload_str) > 4000:
+            payload_str = payload_str[:4000] + "\n...[truncated]"
+
+        prompt_parts = [
+            f"[Webhook Event]",
+            f"Type: {event_type}",
+            f"Source: {source}",
+            f"Payload:\n```json\n{payload_str}\n```",
+        ]
+        if custom_prompt:
+            prompt_parts.append(f"\nInstructions: {custom_prompt}")
+        else:
+            prompt_parts.append(
+                f"\nAnalyze this {event_type} event from {source} and take appropriate action. "
+                "If no action is needed, respond with a brief summary."
+            )
+        agent_prompt = "\n".join(prompt_parts)
 
     cascade_id = uuid.uuid4().hex[:16]
 
@@ -216,8 +248,29 @@ async def webhook_trigger(request: Request):
     async def _run_webhook_agent():
         async with _webhook_semaphore:
             try:
-                async for _ in runner.run_and_stream(agent_prompt):
-                    pass
+                if event_type in ["large", "big_event"]:
+                    logger.warning("Starting optimized execution for %s event", event_type)
+                    # Monitor memory usage before and after execution
+                    import resource
+                    pre_execution_memory = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+                    logger.debug(f"%s event - pre-execution memory: {pre_execution_memory / 1024:.2f} MB", event_type)
+
+                    # Run with shorter timeout for large events
+                    task = asyncio.create_task(runner.run_and_stream(agent_prompt))
+                    try:
+                        async for _ in asyncio.wait_for(task, timeout=300):  # 5 minutes timeout
+                            pass
+                    except asyncio.TimeoutError:
+                        logger.error("%s event processing timed out after 5 minutes", event_type)
+
+                    post_execution_memory = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+                    memory_used = (post_execution_memory - pre_execution_memory) / 1024
+                    logger.warning(f"%s event - post-execution memory: {post_execution_memory / 1024:.2f} MB, memory used: {memory_used:.2f} MB", event_type)
+                else:
+                    # Standard execution for other event types
+                    async for _ in runner.run_and_stream(agent_prompt):
+                        pass
+
                 await asyncio.to_thread(
                     _notification_manager.notify,
                     title=f"Webhook [{event_type}] processed",

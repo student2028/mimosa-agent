@@ -133,6 +133,7 @@ print_channel_status() {
 }
 
 # ── 启动飞书 Channel ──
+start_feishu() {
     if [ -f "$FEISHU_DIR/package.json" ]; then
         ensure_channel_env "$FEISHU_DIR"
         if ! channel_dependencies_ready "$FEISHU_DIR"; then
@@ -161,7 +162,6 @@ print_channel_status() {
         if ! kill -0 "$FEISHU_PID" 2>/dev/null; then
             rm -f "$FEISHU_PID_FILE"
         fi
-    else
     fi
 }
 
@@ -205,6 +205,7 @@ start_wechat() {
 }
 
 # ── 仅在未运行时拉起 IM Channel（守护进程定期补齐；避免误杀仍在运行的进程）──
+maybe_start_feishu() {
     [ -f "$FEISHU_DIR/package.json" ] || return 0
     if [ -f "$FEISHU_PID_FILE" ]; then
         local p

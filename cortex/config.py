@@ -14,48 +14,11 @@ from __future__ import annotations
 
 import logging
 import os
-
-logger = logging.getLogger(__name__)
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
-
-# Injected when ``CascadeConfig.coordinator_mode`` is True (Phase 5.3 swarm).
-COORDINATOR_MODE_APPEND = (
-    "\n\n## Coordinator mode\n"
-    "You are a Coordinator. When faced with complex full-stack tasks, DO NOT write code yourself. "
-    "Instead, use `team_create` to spawn specialized sub-agents. Delegate distinct scopes to them in parallel, "
-    "use `send_message` and `await_message` to communicate with teammates, and only step in to unblock or "
-    "verify the final result."
-)
-
-
-def _apply_coordinator_mode_prompt_string(s: str) -> str:
-    return s + COORDINATOR_MODE_APPEND
-
-
-def _apply_coordinator_mode_prompt(built: str | list) -> str | list:
-    if isinstance(built, str):
-        return _apply_coordinator_mode_prompt_string(built)
-    if isinstance(built, list) and built:
-        blocks = list(built)
-        last = blocks[-1]
-        if isinstance(last, dict) and last.get("type") == "text":
-            blocks[-1] = {
-                **last,
-                "text": (last.get("text") or "") + COORDINATOR_MODE_APPEND,
-            }
-        else:
-            blocks.append({"type": "text", "text": COORDINATOR_MODE_APPEND.strip()})
-        return blocks
-    return built
-
-
-def _apply_coordinator_mode_prompt_any(out: str | list) -> str | list:
-    if isinstance(out, str):
-        return _apply_coordinator_mode_prompt_string(out)
-    return _apply_coordinator_mode_prompt(out)
+logger = logging.getLogger(__name__)
 
 
 class CascadeRunStatus(str, Enum):
@@ -194,10 +157,6 @@ class CascadeConfig:
     # Planning
     plan_mode: PlanMode = PlanMode.OFF
 
-    # Coordinator (Phase 5.3): orchestrate specialist sub-sessions via team_create / send_message / await_message
-    coordinator_mode: bool = False
-    swarm_worker_role: str = ""  # set on teammate executors; empty = main orchestrator
-
     # Workspace
     workspace_paths: list[str] = field(default_factory=list)
     workdir: str | None = None
@@ -292,27 +251,15 @@ class CascadeConfig:
 
         if self.prompt.system_prompt_override is not None:
             if self.prompt.system_prompt_override_is_final:
-                out = self.prompt.system_prompt_override
-                if self.coordinator_mode:
-                    out = _apply_coordinator_mode_prompt_any(out)
-                return out
+                return self.prompt.system_prompt_override
 
-            merged = _compose_string(self.prompt.system_prompt_override)
-            if self.coordinator_mode:
-                merged = _apply_coordinator_mode_prompt_string(merged)
-            return merged
+            return _compose_string(self.prompt.system_prompt_override)
 
         # Fully custom base prompt: keep a single string (no cache split).
         if self.prompt.system_prompt:
-            merged = _compose_string(self.prompt.system_prompt)
-            if self.coordinator_mode:
-                merged = _apply_coordinator_mode_prompt_string(merged)
-            return merged
+            return _compose_string(self.prompt.system_prompt)
 
         built = self._default_system_prompt(use_prompt_caching=use_cache)
-
-        if self.coordinator_mode:
-            built = _apply_coordinator_mode_prompt(built)
 
         if not use_cache or isinstance(built, str):
             return _compose_string(built)
@@ -474,10 +421,6 @@ class CascadeConfig:
         _sp = os.environ.get("SEARCH_PROVIDER", "").strip().lower()
         if _sp in ("browser", "tavily"):
             config.search_provider = _sp
-
-        _coord = os.environ.get("CORTEX_COORDINATOR_MODE", "").strip().lower()
-        if _coord in ("1", "true", "yes", "on"):
-            config.coordinator_mode = True
 
         config.workdir = os.environ.get("CORTEX_WORKDIR") or get_env_with_fallback("WORKDIR")
 

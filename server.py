@@ -1291,8 +1291,7 @@ async def _start_phase6_signal_server() -> tuple[asyncio.AbstractServer, int] | 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
     cleanup_task = asyncio.create_task(_session_cleanup_loop())
-    _scheduler = None
-    
+
     # Fire and forget recovery for abruptly interrupted sessions
     try:
         from cortex.session import get_session_manager
@@ -1351,11 +1350,6 @@ async def lifespan(app: FastAPI):
                 await app.state.bridge_ws_server.wait_closed()
             except (OSError, asyncio.CancelledError) as e:
                 logger.debug("Bridge WebSocket shutdown: %s", e)
-        if _scheduler:
-            try:
-                await _scheduler.stop(timeout=15.0)
-            except (OSError, asyncio.TimeoutError) as e:
-                logger.warning("Scheduler shutdown error: %s", e)
         cleanup_task.cancel()
         try:
             await _mcp_manager.disconnect_all_async()
@@ -1909,109 +1903,6 @@ def _queue_feishu_notification(title: str, content: str) -> str:
     return notif.id
 
 
-async def _run_scheduled_prompt(schedule: "UserSchedule"):
-    """
-    Executes a scheduled user prompt inside the bound conversational cascade (session).
-    This function spawns a headless agent run and the model's memory manager saves the results.
-    """
-    prompt = build_schedule_execution_prompt(schedule)
-    logger.info(
-        "[Scheduled Loop] Triggering schedule '%s' (source=%s, category=%s, cascade=%s)",
-        schedule.title,
-        schedule.source,
-        schedule.category,
-        schedule.cascade_id or "<ephemeral>",
-    )
-
-    runner = StreamingAgentRunner(
-        model=_default_model_id(),
-        cascade_id=schedule.cascade_id or "",
-        agent_id="loop_worker",
-        is_background=True,
-    )
-
-    try:
-        await asyncio.wait_for(
-            _consume_schedule_runner(runner, prompt),
-            timeout=_scheduled_task_timeout_seconds(),
-        )
-        runner_task = getattr(runner, "_task", None)
-        completed_cleanly = bool(getattr(runner, "_done", False))
-        if not completed_cleanly or (runner_task and not runner_task.done()):
-            await _cancel_schedule_runner(runner)
-            logger.error(
-                "[Scheduled Loop] Runner exited before completion: %s (done=%s, task_done=%s)",
-                schedule.title,
-                completed_cleanly,
-                runner_task.done() if runner_task else None,
-            )
-            return "Scheduled task stream exited before completion"
-        return f"Execution completed in cascade {(runner.cascade_id or '')[:8]}"
-    except asyncio.TimeoutError:
-        await _cancel_schedule_runner(runner)
-        timeout_s = _scheduled_task_timeout_seconds()
-        logger.error("[Scheduled Loop] Timed out after %.2fs: %s", timeout_s, schedule.title)
-        return f"Scheduled task timed out after {timeout_s}s"
-    except Exception as e:
-        logger.error(f"[Scheduled Loop] Error executing loop prompt: {e}")
-        return str(e)
-
-
-async def _consume_schedule_runner(runner: StreamingAgentRunner, prompt: str) -> None:
-    if hasattr(runner, "run_headless"):
-        await runner.run_headless(prompt)
-        return
-
-    # Backward-compatible fallback for test doubles or older runner variants.
-    async for _ in runner.run_and_stream(prompt):
-        pass
-
-
-async def _cancel_schedule_runner(runner: StreamingAgentRunner) -> None:
-    task = getattr(runner, "_task", None)
-    if task and not task.done():
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-
-
-def _scheduled_task_timeout_seconds() -> float:
-    raw = str(os.environ.get("CORTEX_SCHEDULE_TASK_TIMEOUT_SECONDS", "120")).strip()
-    try:
-        timeout_s = float(raw)
-    except ValueError:
-        return 120.0
-    return max(timeout_s, 0.01)
-
-
-def _make_utility_llm_client(model_id: str | None = None) -> tuple[LLMClient, str]:
-    selected_model = model_id or _default_model_id()
-    model_cfg = _resolve_model_selection(selected_model)
-    raw_model = model_cfg["raw_model"] or selected_model
-    client = LLMClient(
-        api_key=model_cfg["api_key"] or DEFAULT_API_KEY,
-        api_base=model_cfg["api_base"] or DEFAULT_API_BASE,
-        default_model=raw_model,
-        timeout=120,
-    )
-    return client, raw_model
-
-
-async def _run_proactive_planner(schedule: "UserSchedule"):
-    scheduler = getattr(app.state, "scheduler", None)
-    store = getattr(getattr(scheduler, "state", None), "store", None)
-    memory_manager = getattr(app.state, "memory_manager", None)
-    session_manager = get_session_manager(checkpoint_dir=str(CORTEX_DIR / "checkpoints"))
-    llm_client, model = _make_utility_llm_client()
-    result = await run_proactive_planner(
-        store,
-        memory_manager,
-        session_manager,
-        llm_client=llm_client,
-        model=model,
-    )
-    return result
-
-
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request):
     body = await request.json()
@@ -2093,81 +1984,6 @@ async def chat_completions(request: Request):
                 f"{user_msg}\n\n"
                 f"[_系统注：用户上传了图片。作为多模态模型，你已能直接看清内容，优先使用原生视觉分析。除非用户明确要求用代码编辑/裁剪图片，否则绝不要对以下本地路径使用 OCR/读取工具：\n{paths_note}]"
             )
-
-    # ── Custom Slash Command Interceptor ──
-    if user_msg.startswith("/loop "):
-        try:
-            loop_cmd = user_msg[6:].strip()
-            parts = loop_cmd.split(maxsplit=1)
-            if len(parts) == 2:
-                duration_str, remainder = parts
-                
-                remainder_parts = remainder.split(maxsplit=1)
-                max_runs = 10
-                loop_prompt = remainder
-                if len(remainder_parts) == 2 and remainder_parts[0].isdigit():
-                    max_runs = int(remainder_parts[0])
-                    loop_prompt = remainder_parts[1]
-                
-                mult = 1
-                clean_dur = duration_str
-                if clean_dur.endswith('s'):
-                    mult = 1; clean_dur = clean_dur[:-1]
-                elif clean_dur.endswith('m'):
-                    mult = 60; clean_dur = clean_dur[:-1]
-                elif clean_dur.endswith('h'):
-                    mult = 3600; clean_dur = clean_dur[:-1]
-                
-                interval_s = float(clean_dur) * mult
-                
-                sched = getattr(request.app.state, "scheduler", None)
-                if sched and sched.state.store:
-                    new_sch = UserSchedule(
-                        id=uuid.uuid4().hex[:12],
-                        title=f"[Loop] {duration_str}x{max_runs}",
-                        prompt=loop_prompt,
-                        schedule_kind="every",
-                        interval_s=interval_s,
-                        cascade_id=cascade_id,
-                        max_runs=max_runs,
-                        total_runs=0,
-                    )
-                    new_sch.next_run_at = compute_next_run_at(new_sch)
-                    await sched.state.store.asave_schedule(new_sch)
-                    
-                    async def mock_loop_stream():
-                        msg = f"✅ 已创建后台循环任务：设定每 **{duration_str}** 执行一次，最多执行 **{max_runs}** 次后自动过期。\n\n> {loop_prompt}\n\n_（如需提前中止，请发送 `/stoploop` 指令）_"
-                        payload = {"cascade_id": cascade_id, "choices": [{"delta": {"content": msg}}]}
-                        yield f"data: {json.dumps(payload)}\n\n"
-                        yield "data: [DONE]\n\n"
-                    return StreamingResponse(
-                        mock_loop_stream(),
-                        media_type="text/event-stream",
-                        headers={"Cache-Control": "no-cache", "Connection": "keep-alive"}
-                    )
-        except Exception as e:
-            logger.warning(f"Failed to parse /loop command: {e}")
-
-    elif user_msg.strip() == "/stoploop":
-        sched = getattr(request.app.state, "scheduler", None)
-        stopped = 0
-        if sched and sched.state.store:
-            all_sch = await sched.state.store.alist_schedules()
-            for s in all_sch:
-                if s.cascade_id == cascade_id and s.title.startswith("[Loop]"):
-                    await sched.state.store.adelete_schedule(s.id)
-                    stopped += 1
-        
-        async def mock_stop_stream():
-            msg = f"✅ 已为您中止当前会话中的 **{stopped}** 个后台调度任务。" if stopped else "⚠️ 当前会话暂无正在运行的后台循环任务。"
-            payload = {"cascade_id": cascade_id, "choices": [{"delta": {"content": msg}}]}
-            yield f"data: {json.dumps(payload)}\n\n"
-            yield "data: [DONE]\n\n"
-        return StreamingResponse(
-            mock_stop_stream(),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "Connection": "keep-alive"}
-        )
 
     request_prompt_append = "\n\n".join(
         part for part in [explicit_prompt_append, *system_parts] if part

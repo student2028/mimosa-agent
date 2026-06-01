@@ -68,6 +68,11 @@ In our recent architectural cleanup, we intentionally removed complex vertical f
 - ❌ **Removed Desktop Automation (Computer Use)**: Focused on Web and terminal interactions, removing OS-specific mouse/keyboard control bindings.
 - ❌ **Removed Quant-Specific Workflows (WorldQuant)**: Stripped out domain-specific rigid validation logic (like Submission Contracts), returning to a general-purpose prompt-driven architecture.
 
+## Architecture
+
+- [Project architecture](docs/architecture.md) explains the top-level runtime layers and ownership boundaries.
+- [Cortex package guide](cortex/README.md) explains the core agent runtime, extension points, and high-risk files.
+
 ## Run Targets
 
 ### Backend + WebUI

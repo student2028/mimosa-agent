@@ -155,15 +155,15 @@ class AutoRecoveryManager:
                 msg = f"🛡️ 系统刚从意外宕机中恢复。我们已自动为您寻回并继续执行了 {resumed_count} 个断线的后台思考任务！"
                 logger.warning(msg)
                 if notification_manager:
-                    # Async push the notification so the user sees it in the browser
-                    asyncio.create_task(
-                        notification_manager.push_notification(
+                    # Send a global system notification (desktop/webhook/wechat)
+                    try:
+                        notification_manager.notify(
                             title="灾备接管启动",
-                            message=msg,
-                            level="success",
-                            duration=8000
+                            body=msg,
+                            priority="high"
                         )
-                    )
+                    except Exception as e:
+                        logger.error(f"Failed to dispatch recovery notification: {e}")
                     
         except Exception as e:
             logger.error(f"Background recovery failed to initialize: {e}")
