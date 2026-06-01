@@ -5,7 +5,6 @@ Mimosa is a self-hostable agent stack built around the Cortex execution engine. 
 ## What You Can Run
 
 - `server.py` + `webui/`: FastAPI backend and browser UI
-- `main.py`: interactive CLI entry point
 - `app/`: Flutter client for mobile and desktop
 - `desktop/`: Tauri shell that loads the local WebUI
 
@@ -100,27 +99,6 @@ The backend serves:
 
 By default, debug routes are disabled. Set `MIMOSA_ENABLE_DEBUG_ROUTES=1` only when you explicitly need them in a local environment.
 
-### CLI
-
-Run the agent directly in a terminal session:
-
-```bash
-python main.py --workspace ./
-```
-
-Useful flags:
-
-```bash
-python main.py --model gpt-4o --log-level INFO
-```
-
-Interactive commands:
-
-- `quit` / `exit` / `q`
-- `stats`
-- `memories`
-- `tools`
-
 ### Flutter App
 
 The Flutter client lives in [app/README.md](app/README.md).
@@ -207,14 +185,17 @@ Public or special-case paths:
 
 ```text
 .
-├── main.py
-├── server.py
-├── start.sh
-├── cortex/
-├── webui/
-├── app/
-├── desktop/
-├── wechat/
+├── server.py          # FastAPI entry point
+├── start.sh           # launcher wrapper → scripts/start.sh
+├── cortex/            # agent runtime
+├── host/              # MimosaState bootstrap
+├── routes/            # API route modules
+├── scripts/           # ops scripts (start, deploy, launchd)
+├── webui/             # browser UI
+├── app/               # Flutter client
+├── desktop/           # Tauri shell
+├── wechat/            # WeChat bridge
+├── docs/              # architecture, rules, guides
 └── tests/
 ```
 

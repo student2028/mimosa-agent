@@ -5,12 +5,13 @@
 set -e
 
 if [ -z "$1" ]; then
-  echo "Usage: ./deploy_app.sh \"Your changelog message here\""
+  echo "Usage: ./scripts/deploy_app.sh \"Your changelog message here\""
   exit 1
 fi
 
 CHANGELOG="$1"
-PROJECT_ROOT="$(pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 APP_DIR="$PROJECT_ROOT/app"
 CORTEX_DIR="$PROJECT_ROOT/.cortex"
 VERSION_FILE="$CORTEX_DIR/app_version.json"

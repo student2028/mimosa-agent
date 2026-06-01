@@ -766,19 +766,25 @@ class TestCoreMemory:
 
 
 class TestMemoryRuntimeWiring:
-    def test_cli_agent_initializes_core_memory(self, monkeypatch):
-        from main import create_agent
+    def test_agent_initializes_core_memory(self, monkeypatch):
+        from cortex.config import CascadeConfig
+        from cortex.core.engine import CascadeExecutor, register_default_tools
+        from cortex.memory.runtime import build_memory_manager
+        from cortex.tools.registry import ToolRegistry
 
         monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-        args = SimpleNamespace(
-            model=None,
-            workspace=None,
-            memory_file=None,
-            checkpoint_dir=None,
-            log_level="WARNING",
-            max_invocations=5,
+        config = CascadeConfig.from_env()
+        config.max_invocations = 5
+
+        registry = ToolRegistry()
+        register_default_tools(registry)
+        memory_manager = build_memory_manager(config)
+
+        agent = CascadeExecutor(
+            config=config,
+            tool_registry=registry,
+            memory_manager=memory_manager,
         )
-        agent = create_agent(args)
         assert agent.memory_manager is not None
         assert agent.memory_manager.core_memory is not None
 

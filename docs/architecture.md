@@ -17,8 +17,8 @@ Mimosa is organized as a product shell around a reusable single-agent runtime.
 ├── channels/      # TypeScript channel client utilities
 ├── eval/          # Evaluation harness
 ├── tests/         # Python test suite
-├── main.py        # CLI entry point
-└── start.sh       # Local runtime launcher
+├── scripts/       # start.sh, deploy, launchd plist, utilities
+└── docs/          # architecture, rules, guides
 ```
 
 ## Cortex package layout
@@ -73,10 +73,10 @@ routes/
 
 ```text
 Clients
-  WebUI / Flutter / Desktop / WeChat / CLI
+  WebUI / Flutter / Desktop / WeChat
 
 API and process layer
-  server.py, routes/*, main.py, start.sh, cortex/daemon.py
+  server.py, routes/*, scripts/start.sh, cortex/daemon.py
 
 Agent runtime
   cortex.core.engine, cortex.streaming.runner, cortex.state.*

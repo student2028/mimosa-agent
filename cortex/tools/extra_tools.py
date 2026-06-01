@@ -28,6 +28,8 @@ import re
 import subprocess
 from typing import Any
 
+import yaml
+
 from cortex.tools.base import ExecutionContext, StepResult, StepType, Tool
 
 
@@ -1062,7 +1064,6 @@ class CreateSkillTool(Tool):
             return StepResult.error_result("Instructions are required", StepType.CREATE_SKILL)
 
         # Build SKILL.md content with YAML frontmatter
-        import yaml
         frontmatter = {
             "name": safe_name,
             "description": description,  # pyyaml handles escaping naturally

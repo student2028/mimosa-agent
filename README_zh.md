@@ -7,7 +7,6 @@ Mimosa 是一个围绕 Cortex 执行引擎构建的、可自行托管的 Agent �
 ## 你可以运行什么
 
 - `server.py` + `webui/`: FastAPI 后端和浏览器 UI
-- `main.py`: 交互式 CLI 入口点
 - `app/`: 适用于移动端和桌面端的 Flutter 客户端
 - `desktop/`: 加载本地 WebUI 的 Tauri 外壳
 - `wechat/`: 即时通讯桥接器
@@ -98,27 +97,6 @@ Mimosa 现在的设计目标是作为一个**纯粹、轻量、高内聚**的单
 
 默认情况下，调试路由（debug routes）是禁用的。只有在本地环境中明确需要它们时，才设置 `MIMOSA_ENABLE_DEBUG_ROUTES=1`。
 
-### CLI
-
-直接在终端会话中运行 Agent：
-
-```bash
-python main.py --workspace ./
-```
-
-常用参数标志：
-
-```bash
-python main.py --model gpt-4o --log-level INFO
-```
-
-交互式命令：
-
-- `quit` / `exit` / `q`
-- `stats`
-- `memories`
-- `tools`
-
 ### Flutter 应用程序
 
 Flutter 客户端位于 [app/README.md](app/README.md)。
@@ -195,15 +173,17 @@ curl "http://127.0.0.1:8000/v1/models?token=YOUR_TOKEN"
 
 ```text
 .
-├── main.py
-├── server.py
-├── start.sh
-├── cortex/
-├── webui/
-├── app/
-├── desktop/
-├── wechat/
-
+├── server.py          # FastAPI 入口
+├── start.sh           # 启动包装脚本 → scripts/start.sh
+├── cortex/            # Agent 运行时
+├── host/              # MimosaState 引导
+├── routes/            # API 路由模块
+├── scripts/           # 运维脚本（启动、部署、launchd）
+├── webui/             # 浏览器 UI
+├── app/               # Flutter 客户端
+├── desktop/           # Tauri 外壳
+├── wechat/            # 微信桥接
+├── docs/              # 架构、规则、指南
 └── tests/
 ```
 

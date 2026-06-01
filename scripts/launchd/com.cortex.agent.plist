@@ -7,7 +7,7 @@
   安装前请把下面 XML 中的 /path/to/mimosa-agent 全部替换为你本机克隆目录的绝对路径。
 
   安装:
-    cp com.cortex.agent.plist ~/Library/LaunchAgents/
+    cp scripts/launchd/com.cortex.agent.plist ~/Library/LaunchAgents/
     launchctl load ~/Library/LaunchAgents/com.cortex.agent.plist
 
   卸载:

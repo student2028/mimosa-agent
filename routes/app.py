@@ -87,7 +87,7 @@ async def check_update():
     would make clients loop on "update available" forever.
 
     Changelog is read from .cortex/app_version.json when present (updated by
-    ./deploy_app.sh). If no APK artifact exists, fall back to pubspec.yaml then
+    ./scripts/deploy_app.sh). If no APK artifact exists, fall back to pubspec.yaml then
     app_version.json.
     """
     project_root = _get_project_root()
@@ -110,7 +110,7 @@ async def check_update():
         if pub is not None and pub[1] > build_num:
             logger.warning(
                 "pubspec build %s is newer than built APK (%s). "
-                "Run `flutter build apk --release` or ./deploy_app.sh so OTA matches.",
+                "Run `flutter build apk --release` or ./scripts/deploy_app.sh so OTA matches.",
                 pub[1],
                 build_num,
             )
