@@ -8,7 +8,6 @@ Mimosa is a self-hostable agent stack built around the Cortex execution engine. 
 - `main.py`: interactive CLI entry point
 - `app/`: Flutter client for mobile and desktop
 - `desktop/`: Tauri shell that loads the local WebUI
-- `wechat/` and `feishu/`: messaging bridges
 
 ## Quick Start
 
@@ -58,6 +57,16 @@ On first startup, Mimosa creates `.cortex/auth_token` unless you provide `CORTEX
 ```bash
 cat .cortex/auth_token
 ```
+
+
+## Design Philosophy
+
+Mimosa is designed to be a **pure, lightweight, and highly cohesive** single-agent framework.
+In our recent architectural cleanup, we intentionally removed complex vertical features to keep the core engine minimalist and robust:
+- ❌ **Removed Multi-Agent Collaboration (Swarm/Arena)**: Focused on deep reasoning and tool use for a single agent, avoiding the complexity of multi-model state machines.
+- ❌ **Removed Built-in Scheduler (Cron)**: No longer ships with a background cron system. We recommend using system-level crontab or external schedulers.
+- ❌ **Removed Desktop Automation (Computer Use)**: Focused on Web and terminal interactions, removing OS-specific mouse/keyboard control bindings.
+- ❌ **Removed Quant-Specific Workflows (WorldQuant)**: Stripped out domain-specific rigid validation logic (like Submission Contracts), returning to a general-purpose prompt-driven architecture.
 
 ## Run Targets
 
@@ -154,21 +163,15 @@ Notes:
 - on first launch the bridge prints an iLink QR code for login
 - `./start.sh` can manage the WeChat bridge alongside the backend
 
-### Feishu Bridge
 
-The Feishu bridge also targets the local Mimosa backend.
 
 ```bash
-cd feishu
 npm install
 npm start
 ```
 
 Notes:
 
-- `feishu/.env.example` is included in the repo
-- if `feishu/.env` is missing, `./start.sh` will create it automatically
-- set `FEISHU_APP_ID` and `FEISHU_APP_SECRET` in `feishu/.env` before expecting the bridge to connect to Feishu
 
 ## Authentication
 
@@ -207,7 +210,6 @@ Public or special-case paths:
 ├── app/
 ├── desktop/
 ├── wechat/
-├── feishu/
 └── tests/
 ```
 

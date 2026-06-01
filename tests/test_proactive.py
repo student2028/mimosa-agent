@@ -5,7 +5,6 @@ Covers:
   - NotificationManager: parallel dispatch, history, channel lifecycle
   - DesktopChannel: returncode checking, AppleScript sanitization
   - WebhookChannel: SSRF guard, urllib POST, disabled state
-  - FeishuChannel: thread-safe atomic writes, pruning, corruption recovery
   - CreateSkillTool: YAML safety, overwrite protection, name sanitization
   - NotifyUserTool: manager delegation, osascript fallback
   - Webhook endpoint: auth (hmac), Content-Length guard, payload handling
@@ -45,10 +44,7 @@ def notification_manager():
     return NotificationManager()
 
 
-@pytest.fixture
-def feishu_channel(tmp_dir):
-    from cortex.notify import FeishuChannel
-    return FeishuChannel(queue_file=tmp_dir / "feishu_queue.json")
+
 
 
 @pytest.fixture
@@ -299,104 +295,6 @@ class TestWebhookChannel:
         with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("timeout")):
             result = ch.send(Notification(title="t", body="b"))
             assert result is False
-
-
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 5. FeishuChannel
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-class TestFeishuChannel:
-    def test_name(self):
-        from cortex.notify import FeishuChannel
-        assert FeishuChannel().name() == "feishu"
-
-    def test_disabled_when_no_file(self):
-        from cortex.notify import FeishuChannel
-        ch = FeishuChannel()
-        assert ch.is_enabled() is False
-        assert ch.send(MagicMock()) is False
-
-    def test_enabled_when_file_set(self, feishu_channel):
-        assert feishu_channel.is_enabled() is True
-
-    def test_creates_queue_file(self, feishu_channel, tmp_dir):
-        from cortex.notify import Notification
-        feishu_channel.send(Notification(title="hello", body="world"))
-        qf = tmp_dir / "feishu_queue.json"
-        assert qf.exists()
-        data = json.loads(qf.read_text())
-        assert len(data) == 1
-        assert data[0]["title"] == "hello"
-        assert data[0]["content"] == "world"
-
-    def test_appends_to_existing_queue(self, feishu_channel, tmp_dir):
-        from cortex.notify import Notification
-        feishu_channel.send(Notification(title="a", body="1"))
-        feishu_channel.send(Notification(title="b", body="2"))
-        data = json.loads((tmp_dir / "feishu_queue.json").read_text())
-        assert len(data) == 2
-        assert data[0]["title"] == "a"
-        assert data[1]["title"] == "b"
-
-    def test_recovers_from_corrupted_file(self, feishu_channel, tmp_dir):
-        from cortex.notify import Notification
-        qf = tmp_dir / "feishu_queue.json"
-        qf.write_text("NOT VALID JSON!!!", encoding="utf-8")
-        result = feishu_channel.send(Notification(title="recovery", body="ok"))
-        assert result is True
-        data = json.loads(qf.read_text())
-        assert len(data) == 1
-        assert data[0]["title"] == "recovery"
-
-    def test_pruning_at_max_queue_size(self, feishu_channel, tmp_dir):
-        from cortex.notify import Notification
-        qf = tmp_dir / "feishu_queue.json"
-        # Seed with 500 entries
-        seed = [{"id": f"old{i}", "title": f"old{i}", "content": "x", "created_at": 0}
-                for i in range(500)]
-        qf.write_text(json.dumps(seed), encoding="utf-8")
-        # Add one more
-        feishu_channel.send(Notification(title="new", body="y"))
-        data = json.loads(qf.read_text())
-        assert len(data) == 500  # 499 kept + 1 new = 500
-        assert data[-1]["title"] == "new"
-        assert data[0]["title"] != "old0"  # oldest pruned
-
-    def test_thread_safety(self, feishu_channel, tmp_dir):
-        """Concurrent sends should not corrupt the queue file."""
-        from cortex.notify import Notification
-        errors = []
-
-        def send_many(prefix, count):
-            for i in range(count):
-                try:
-                    feishu_channel.send(Notification(title=f"{prefix}-{i}", body="x"))
-                except Exception as e:
-                    errors.append(e)
-
-        threads = [
-            threading.Thread(target=send_many, args=(f"t{t}", 20))
-            for t in range(5)
-        ]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-
-        assert not errors, f"Thread errors: {errors}"
-        data = json.loads((tmp_dir / "feishu_queue.json").read_text())
-        assert len(data) == 100  # 5 threads × 20 sends
-        # All IDs should be unique
-        ids = [item["id"] for item in data]
-        assert len(set(ids)) == 100
-
-    def test_created_at_is_milliseconds(self, feishu_channel, tmp_dir):
-        from cortex.notify import Notification
-        feishu_channel.send(Notification(title="ts", body="x"))
-        data = json.loads((tmp_dir / "feishu_queue.json").read_text())
-        ts = data[0]["created_at"]
-        # Should be in milliseconds (13+ digits), not seconds (10 digits)
-        assert ts > 1_000_000_000_000, f"Timestamp looks like seconds, not ms: {ts}"
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -721,9 +619,7 @@ class TestNotifyUserTool:
 
         mgr = NotificationManager()
         ch_desk = TrackingChannel("desktop")
-        ch_feishu = TrackingChannel("feishu")
         mgr.register(ch_desk)
-        mgr.register(ch_feishu)
 
         ctx = ExecutionContext(workspace_paths=["/tmp"])
         ctx.metadata["notification_manager"] = mgr
@@ -734,8 +630,7 @@ class TestNotifyUserTool:
         # Only desktop should have been dispatched
         history = mgr.get_history(limit=1)
         assert history[0]["delivery"]["desktop"] is True
-        assert history[0]["delivery"]["feishu"] is False
-
+        
 
 class TestNotifyWeChatTool:
     def test_routes_only_to_wechat(self, tmp_dir):
@@ -910,7 +805,6 @@ class TestNotifyConfigEndpoint:
         assert resp.status_code == 200
         names = [ch["name"] for ch in resp.json()["channels"]]
         assert "desktop" in names
-        assert "feishu" in names
 
     def test_history_endpoint(self, client):
         resp = client.get("/v1/notify/history?limit=5")
@@ -946,34 +840,10 @@ class TestNotifyEndpoint:
     def test_channel_selection(self, client):
         resp = client.post("/v1/notify", json={
             "title": "Selective",
-            "body": "Only feishu",
-            "channels": ["feishu"],
+            "body": "Only wechat",
+            "channels": ["wechat"],
         })
         assert resp.status_code == 200
 
 
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 12. Integration: _queue_feishu_notification delegation
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-class TestFeishuDelegation:
-    def test_delegates_to_manager(self):
-        import server
-        with patch.object(server._notification_manager, "notify") as mock_notify:
-            from cortex.notify import Notification
-            mock_notify.return_value = Notification(id="test123", title="t")
-            result = server._queue_feishu_notification("hello", "world")
-            mock_notify.assert_called_once_with(
-                title="hello",
-                body="world",
-                source="feishu_legacy",
-                channels=["feishu"],
-            )
-            assert result == "test123"
-
-    def test_no_direct_file_writes(self):
-        import inspect, server
-        src = inspect.getsource(server._queue_feishu_notification)
-        assert ".write_text" not in src
-        assert ".read_text" not in src
-        assert "open(" not in src

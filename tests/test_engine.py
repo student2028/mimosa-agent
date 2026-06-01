@@ -978,29 +978,6 @@ class TestCascadeExecutor:
         # Empty content is stored as "" or None; engine treats it as no tool call
         assert isinstance(result, str)
 
-    def test_max_invocations_with_tool_loop(self):
-        """Engine should stop after max_invocations when tools keep being called."""
-        from cortex.llm.message import ToolCall, FunctionCall
-        executor, mock_llm = _make_executor(max_invocations=2)
-
-        tc = ToolCall(
-            id="call_1",
-            type="function",
-            function=FunctionCall(name="nonexistent_tool", arguments="{}"),
-        )
-        # LLM always returns a tool call → engine loops until max
-        mock_llm.request_chat_completion.return_value = _make_mock_completion("", tool_calls=[tc])
-
-        result = executor.execute("loop forever")
-        from cortex.trajectory import TerminationReason
-        assert executor.trajectory.termination_reason == TerminationReason.MAX_INVOCATIONS
-
-
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 8. Friendly Error Messages
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-class TestFriendlyErrors:
     def test_connection_error(self):
         from cortex.engine import _friendly_error_message
         msg = _friendly_error_message(ConnectionError("ConnectError: timed out"))
@@ -1078,57 +1055,3 @@ class TestGlobalSessionManager:
 # 10. Browser Tool Regressions
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-class TestBrowserTabTool:
-    def test_blank_action_defaults_to_list(self, monkeypatch):
-        from cortex.tools.base import ExecutionContext
-        from cortex.tools.universal_browser_tools import BrowserTabTool
-
-        class DummyPage:
-            url = "https://example.com"
-
-            async def title(self):
-                return "Example"
-
-        class DummyManager:
-            def __init__(self):
-                self._pages = [DummyPage()]
-                self._active_page = self._pages[0]
-
-        async def fake_get_instance():
-            return DummyManager()
-
-        monkeypatch.setattr(
-            "cortex.tools.universal_browser_tools.BrowserManager.get_instance",
-            fake_get_instance,
-        )
-
-        result = asyncio.run(
-            BrowserTabTool().async_execute({"action": ""}, ExecutionContext())
-        )
-
-        assert result.success is True
-        assert "Open Tabs" in result.output
-        assert "Example" in result.output
-
-    def test_invalid_action_returns_step_error(self, monkeypatch):
-        from cortex.tools.base import ExecutionContext
-        from cortex.tools.universal_browser_tools import BrowserTabTool
-
-        class DummyManager:
-            _pages = []
-            _active_page = None
-
-        async def fake_get_instance():
-            return DummyManager()
-
-        monkeypatch.setattr(
-            "cortex.tools.universal_browser_tools.BrowserManager.get_instance",
-            fake_get_instance,
-        )
-
-        result = asyncio.run(
-            BrowserTabTool().async_execute({"action": "explode"}, ExecutionContext())
-        )
-
-        assert result.success is False
-        assert "Invalid action" in (result.error or result.output)

@@ -5,7 +5,6 @@ import 'screens/home_screen.dart';
 import 'states/chat_state.dart';
 import 'states/settings_state.dart';
 import 'states/agent_state.dart';
-import 'states/arena_state.dart';
 import 'services/notification_service.dart';
 
 void main() async {
@@ -18,7 +17,6 @@ void main() async {
         ChangeNotifierProvider(create: (_) => ChatState()),
         ChangeNotifierProvider(create: (_) => SettingsState()),
         ChangeNotifierProvider(create: (_) => AgentState()),
-        ChangeNotifierProvider(create: (_) => ArenaState()),
       ],
       child: const MimosaApp(),
     ),

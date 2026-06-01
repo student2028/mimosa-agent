@@ -5,12 +5,8 @@ import '../widgets/chat_message.dart';
 import '../widgets/empty_state.dart';
 import '../states/chat_state.dart';
 import '../states/agent_state.dart';
-import '../states/arena_state.dart';
 import 'settings_screen.dart';
-import 'schedule_screen.dart';
 import 'agent_profile_screen.dart';
-import 'create_arena_screen.dart';
-import 'arena_chat_screen.dart';
 import '../widgets/agent_picker_sheet.dart';
 import '../services/update_service.dart';
 
@@ -232,7 +228,6 @@ class _HomeScreenState extends State<HomeScreen>
           _buildChatTab(context),
           _ChatListTab(onSwitchToChat: _switchToChat),
           const _AgentsTab(),
-          const ScheduleScreen(embedded: true),
         ],
       ),
     );
@@ -646,13 +641,12 @@ class _AgentsTab extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Consumer2<AgentState, ArenaState>(
-      builder: (context, agentState, arenaState, _) {
+    return Consumer<AgentState>(
+      builder: (context, agentState, _) {
         return RefreshIndicator(
           onRefresh: () async {
             await Future.wait([
               agentState.loadProfiles(),
-              arenaState.loadArenas(),
             ]);
           },
           child: ListView(
@@ -672,22 +666,6 @@ class _AgentsTab extends StatelessWidget {
                         context,
                         MaterialPageRoute(
                           builder: (_) => const AgentProfileScreen(),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _buildActionCard(
-                      context,
-                      colorScheme,
-                      icon: '💬',
-                      title: '新建群聊',
-                      subtitle: '多 Agent 协作',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const CreateArenaScreen(),
                         ),
                       ),
                     ),
@@ -808,124 +786,6 @@ class _AgentsTab extends StatelessWidget {
                   ),
                 ),
 
-              const SizedBox(height: 24),
-
-              // Arena list section
-              _buildSectionTitle(colorScheme, '群聊会话'),
-              const SizedBox(height: 8),
-
-              if (arenaState.arenas.isEmpty)
-                _buildEmptyHint(colorScheme, '暂无群聊，点击上方按钮创建')
-              else
-                ...arenaState.arenas.map(
-                  (arena) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () {
-                        arenaState.openArena(arena.id);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const ArenaChatScreen(),
-                          ),
-                        );
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: const Color(0xFFE8E9EB),
-                            width: 0.5,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF5F6F7),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Center(
-                                child: Text(
-                                  '💬',
-                                  style: TextStyle(fontSize: 22),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    arena.title,
-                                    style: TextStyle(
-                                      color: colorScheme.onSurface,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  Row(
-                                    children: [
-                                      if (arena.participants.isNotEmpty)
-                                        Text(
-                                          '${arena.participants.length} 位参与者',
-                                          style: TextStyle(
-                                            color: colorScheme.secondary,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 1,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: arena.status == 'concluded'
-                                              ? Colors.grey.withValues(
-                                                  alpha: 0.1,
-                                                )
-                                              : const Color(
-                                                  0xFF34D399,
-                                                ).withValues(alpha: 0.1),
-                                          borderRadius: BorderRadius.circular(
-                                            4,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          arena.status == 'concluded'
-                                              ? '已结束'
-                                              : '活跃',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: arena.status == 'concluded'
-                                                ? Colors.grey
-                                                : const Color(0xFF34D399),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(
-                              Icons.chevron_right,
-                              size: 18,
-                              color: colorScheme.secondary,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
         );

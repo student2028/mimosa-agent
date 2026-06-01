@@ -167,32 +167,6 @@ class WebhookChannel(NotificationChannel):
             return False
 
 
-class FeishuChannel(NotificationChannel):
-    """Feishu notification via the existing notify queue file.
-
-    Uses atomic write (tmp + rename) to avoid partial-write corruption
-    when multiple concurrent tasks enqueue notifications.
-    """
-
-    def __init__(self, queue_file: str | Path = ""):
-        self._queue_file = Path(queue_file) if queue_file else None
-        self._lock = threading.Lock()
-
-    def name(self) -> str:
-        return "feishu"
-
-    def is_enabled(self) -> bool:
-        return self._queue_file is not None
-
-    def send(self, notification: Notification) -> bool:
-        return _enqueue_notification(
-            queue_file=self._queue_file,
-            lock=self._lock,
-            notification=notification,
-            channel_label="Feishu",
-        )
-
-
 class WeChatChannel(NotificationChannel):
     """WeChat notification via the notify queue file consumed by wechat-channel."""
 

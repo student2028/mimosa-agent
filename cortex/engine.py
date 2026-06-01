@@ -56,60 +56,6 @@ from cortex.trajectory import (
 
 logger = logging.getLogger(__name__)
 
-_GOAL_CONTRACT_KEY = "goal_contract"
-_SUBMISSION_WORKFLOW_TERMS = (
-    "alpha",
-    "backtest",
-    "simulation",
-    "quality",
-    "fitness",
-    "sharpe",
-    "submit if good",
-    "if good",
-    "回测",
-    "质量",
-    "达标",
-    "如果好",
-    "若好",
-)
-_NEGATED_SUBMISSION_PHRASES = (
-    "don't submit",
-    "do not submit",
-    "no submission",
-    "不要提交",
-    "先不要提交",
-    "暂不提交",
-    "不用提交",
-    "无需提交",
-)
-_EXPLICIT_SUBMISSION_CONTRACT_PATTERNS = (
-    re.compile(r"\bkeep going until\b.*\bsubmitted successfully\b"),
-    re.compile(r"\buntil at least one alpha is submitted successfully\b"),
-    re.compile(r"\b(at least one alpha|successful submission)\b.*\b(before stopping|before you stop|cannot stop|can't stop)\b"),
-)
-_EXPLICIT_SUBMISSION_CONTRACT_PHRASES_COMPACT = (
-    "至少成功提交一个alpha",
-    "至少成功提交一个因子",
-    "至少成功提交一个策略",
-    "没提交成功之前不能结束",
-    "没有提交成功之前不能结束",
-    "没提交成功不能结束",
-    "没有提交成功不能结束",
-    "提交成功之前不能结束",
-    "提交成功才算完成",
-    "成功提交之后才能结束",
-    "成功提交一个才能结束",
-)
-_SUBMISSION_TOOL_BLOCKLIST = (
-    "check",
-    "quality",
-    "status",
-    "validate",
-    "validation",
-    "preview",
-    "eligibility",
-)
-
 
 def _schedule_core_memory_extraction(
     *,
@@ -155,30 +101,6 @@ def _schedule_core_memory_extraction(
             name="cortex-core-memory-extract",
             daemon=True,
         ).start()
-
-
-def _append_bridge_context_to_messages(messages: list[ChatMessage]) -> None:
-    from cortex.prompt.context_bridge import build_bridge_context
-
-    block = build_bridge_context()
-    if not block:
-        return
-    for msg in messages:
-        if msg.role != Role.SYSTEM:
-            continue
-        content = msg.content
-        if isinstance(content, str):
-            msg.content = f"{content}\n\n{block}"
-        elif isinstance(content, list):
-            for part in reversed(content):
-                if isinstance(part, dict) and part.get("type") == "text":
-                    part["text"] = (part.get("text") or "") + "\n\n" + block
-                    break
-            else:
-                content.append({"type": "text", "text": block})
-        else:
-            msg.content = block if content is None else f"{content}\n\n{block}"
-        return
 
 
 def _append_skills_to_system_prompt(
@@ -372,104 +294,7 @@ class CascadeExecutor:
             except Exception as e:
                 logger.warning(f"Failed to cancel child executor: {e}")
 
-    def _initialize_goal_contract(self, user_input: str) -> None:
-        contract = self._build_goal_contract(user_input)
-        if contract:
-            self._execution_context.metadata[_GOAL_CONTRACT_KEY] = contract
-        else:
-            self._execution_context.metadata.pop(_GOAL_CONTRACT_KEY, None)
-
-    def _build_goal_contract(self, user_input: str) -> dict[str, Any]:
-        text = (user_input or "").lower()
-        is_submission_workflow = any(term in text for term in _SUBMISSION_WORKFLOW_TERMS)
-        if not is_submission_workflow:
-            return {}
-
-        compact_text = re.sub(r"\s+", "", text)
-        if any(phrase in text for phrase in _NEGATED_SUBMISSION_PHRASES):
-            return {}
-        if any(phrase in compact_text for phrase in _NEGATED_SUBMISSION_PHRASES):
-            return {}
-
-        has_explicit_contract = any(
-            pattern.search(text) for pattern in _EXPLICIT_SUBMISSION_CONTRACT_PATTERNS
-        ) or any(
-            phrase in compact_text for phrase in _EXPLICIT_SUBMISSION_CONTRACT_PHRASES_COMPACT
-        )
-        if not has_explicit_contract:
-            return {}
-        return {
-            "type": "successful_submission",
-            "requires_successful_submission": True,
-            "successful_submission_observed": False,
-            "submission_attempts": 0,
-        }
-
-    def _goal_contract(self) -> dict[str, Any]:
-        contract = self._execution_context.metadata.get(_GOAL_CONTRACT_KEY)
-        if isinstance(contract, dict):
-            return contract
-        return {}
-
-    def _requires_successful_submission(self) -> bool:
-        contract = self._goal_contract()
-        return bool(contract.get("requires_successful_submission"))
-
-    def _has_successful_submission(self) -> bool:
-        contract = self._goal_contract()
-        return bool(contract.get("successful_submission_observed"))
-
-    def _is_submission_tool_name(self, tool_name: str) -> bool:
-        name = (tool_name or "").lower()
-        if "submit" not in name:
-            return False
-        return not any(term in name for term in _SUBMISSION_TOOL_BLOCKLIST)
-
-    def _record_goal_contract_tool_outcome(self, tool_name: str, result: StepResult) -> None:
-        if not self._requires_successful_submission():
-            return
-        if not self._is_submission_tool_name(tool_name):
-            return
-        contract = self._goal_contract()
-        contract["submission_attempts"] = int(contract.get("submission_attempts", 0)) + 1
-        if result.success or result.metadata.get("submission_succeeded"):
-            contract["successful_submission_observed"] = True
-
-    def _submission_required_nudge(self) -> str:
-        attempts = int(self._goal_contract().get("submission_attempts", 0))
-        attempt_suffix = f" Submission attempts observed so far: {attempts}." if attempts else ""
-        return (
-            "NUDGE: This task is not complete yet. The user explicitly asked for a successful "
-            "submission before stopping, and no successful submission has been observed."
-            f"{attempt_suffix} Continue using tools until a submission succeeds. "
-            "If you are blocked by missing permissions or need the user to decide something, "
-            "use ask_user_question instead of stopping."
-        )
-
-    def _should_nudge_for_unmet_submission_goal(self) -> bool:
-        return self._requires_successful_submission() and not self._has_successful_submission()
-
-    def _apply_goal_contract_to_finish_result(
-        self,
-        tool_name: str,
-        result: StepResult,
-    ) -> tuple[StepResult, str | None]:
-        if tool_name != "finish" or not result.success or not result.metadata.get("is_finish"):
-            return result, None
-        if not self._should_nudge_for_unmet_submission_goal():
-            return result, None
-        nudge = self._submission_required_nudge()
-        return StepResult(
-            output=nudge,
-            success=True,
-            step_type=result.step_type,
-            metadata={},
-        ), nudge
-
     def _max_invocations_message(self, default_message: str) -> str:
-        if self._trajectory and self._trajectory.termination_reason == TerminationReason.MAX_INVOCATIONS:
-            if self._should_nudge_for_unmet_submission_goal():
-                return "Max invocations reached before achieving the required successful submission."
         return default_message
 
 
@@ -507,7 +332,6 @@ class CascadeExecutor:
         self._last_completion_tokens = 0
         self._todo_nudge_retries = 0
         self._empty_retries = 0
-        self._initialize_goal_contract(user_input)
 
         # Reuse existing trajectory (same chat), or create on first turn
         if self._trajectory is None:
@@ -531,10 +355,6 @@ class CascadeExecutor:
         if self.config.checkpoint_enabled and self.config.checkpoint_dir:
             self._save_checkpoint()
 
-        from cortex.tools.computer_lock import acquire_lock, release_lock
-        session_id = self._execution_context.metadata.get("root_conversation_id") or self._trajectory.id
-        has_computer_lock = acquire_lock(session_id)
-
         try:
             result = self._run_loop(user_input, active_files)
         except Exception as e:
@@ -542,8 +362,6 @@ class CascadeExecutor:
             logger.error(f"Cascade failed: {e}", exc_info=True)
             result = _friendly_error_message(e)
         finally:
-            if has_computer_lock and session_id == self._trajectory.id:
-                release_lock(session_id)
             self._status = CascadeRunStatus.IDLE
             elapsed = time.time() - start_time
             logger.info(
@@ -728,7 +546,6 @@ class CascadeExecutor:
         self._last_completion_tokens = 0
         self._todo_nudge_retries = 0
         self._empty_retries = 0
-        self._initialize_goal_contract(user_input)
 
         if self._trajectory is None:
             self._trajectory = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
@@ -751,10 +568,6 @@ class CascadeExecutor:
         if self.config.checkpoint_enabled and self.config.checkpoint_dir:
             self._save_checkpoint()
 
-        from cortex.tools.computer_lock import acquire_lock, release_lock
-        session_id = self._execution_context.metadata.get("root_conversation_id") or self._trajectory.id
-        has_computer_lock = acquire_lock(session_id)
-
         try:
             result = await self._run_loop_async(user_input, active_files)
         except Exception as e:
@@ -762,8 +575,6 @@ class CascadeExecutor:
             logger.error(f"Cascade failed: {e}", exc_info=True)
             result = _friendly_error_message(e)
         finally:
-            if has_computer_lock and session_id == self._trajectory.id:
-                release_lock(session_id)
             self._status = CascadeRunStatus.IDLE
             elapsed = time.time() - start_time
             logger.info(
@@ -1042,19 +853,6 @@ class CascadeExecutor:
                 else:
                     self._empty_retries = 0
 
-                if self._should_nudge_for_unmet_submission_goal():
-                    logger.warning(
-                        "Agent returned NO_TOOL_CALL before a required successful submission. Nudging."
-                    )
-                    nudge_msg = self._submission_required_nudge()
-                    text_step = self._trajectory.create_step(
-                        step_type=StepType.USER_INPUT,
-                        source=StepSource.SYSTEM,
-                    )
-                    text_step.output = nudge_msg
-                    text_step.mark_done(nudge_msg)
-                    continue
-
                 todo_list = self._execution_context.metadata.get("todo_list")
                 if isinstance(todo_list, list):
                     has_pending = any(t.get("status") in ("pending", "in_progress") for t in todo_list)
@@ -1148,16 +946,14 @@ class CascadeExecutor:
                     json.dumps(t_args, ensure_ascii=False)[:200],
                 )
                 result = self._execute_tool(t_name, t_args)
-                self._record_goal_contract_tool_outcome(t_name, result)
-                result, nudge = self._apply_goal_contract_to_finish_result(t_name, result)
-                if nudge is None:
-                    result, nudge = self._apply_token_budget_to_finish_result(t_name, result)
+                nudge = None
+                result, nudge = self._apply_token_budget_to_finish_result(t_name, result)
                 return idx, result, nudge
 
             # --- Intelligent Concurrency ---
             # Pure info-gathering tools are safe to execute concurrently to save time.
             # Any tool interacting with GUI or filesystem is executed sequentially to preserve causality.
-            _CONCURRENT_SAFE = {"search_web", "read_url_content", "view_file", "list_dir", "grep_search", "browser_snapshot", "run_command"}
+            _CONCURRENT_SAFE = {"search_web", "read_url_content", "view_file", "list_dir", "grep_search", "run_command"}
             use_concurrent = len(tool_calls) > 1 and all(tc.function.name in _CONCURRENT_SAFE for tc in tool_calls)
 
             raw_results: list[tuple[int, StepResult, str | None]] = []
@@ -1389,19 +1185,6 @@ class CascadeExecutor:
                 else:
                     self._empty_retries = 0
 
-                if self._should_nudge_for_unmet_submission_goal():
-                    logger.warning(
-                        "Agent returned NO_TOOL_CALL before a required successful submission. Nudging."
-                    )
-                    nudge_msg = self._submission_required_nudge()
-                    text_step = self._trajectory.create_step(
-                        step_type=StepType.USER_INPUT,
-                        source=StepSource.SYSTEM,
-                    )
-                    text_step.output = nudge_msg
-                    text_step.mark_done(nudge_msg)
-                    continue
-
                 todo_list = self._execution_context.metadata.get("todo_list")
                 if isinstance(todo_list, list):
                     has_pending = any(t.get("status") in ("pending", "in_progress") for t in todo_list)
@@ -1490,14 +1273,12 @@ class CascadeExecutor:
                     json.dumps(t_args, ensure_ascii=False)[:200],
                 )
                 result = await self._execute_tool_async(t_name, t_args)
-                self._record_goal_contract_tool_outcome(t_name, result)
-                result, nudge = self._apply_goal_contract_to_finish_result(t_name, result)
-                if nudge is None:
-                    result, nudge = self._apply_token_budget_to_finish_result(t_name, result)
+                nudge = None
+                result, nudge = self._apply_token_budget_to_finish_result(t_name, result)
                 return idx, result, nudge
 
             # --- Intelligent Concurrency ---
-            _CONCURRENT_SAFE = {"search_web", "read_url_content", "view_file", "list_dir", "grep_search", "browser_snapshot", "run_command"}
+            _CONCURRENT_SAFE = {"search_web", "read_url_content", "view_file", "list_dir", "grep_search", "run_command"}
             use_concurrent = len(tool_calls) > 1 and all(tc.function.name in _CONCURRENT_SAFE for tc in tool_calls)
 
             raw_results: list = []
@@ -1735,7 +1516,6 @@ class CascadeExecutor:
         messages = compact_tool_results_for_llm(messages)
         if not isolated_system_prompt:
             self._inject_marathon_token_budget_if_needed(messages)
-            _append_bridge_context_to_messages(messages)
 
         # ── Token budget management ──
         messages = self._apply_token_budget(messages)
@@ -1778,7 +1558,6 @@ class CascadeExecutor:
         messages = compact_tool_results_for_llm(messages)
         if not isolated_system_prompt:
             self._inject_marathon_token_budget_if_needed(messages)
-            _append_bridge_context_to_messages(messages)
 
         messages = await self._apply_token_budget_async(messages)
         return messages
@@ -2436,7 +2215,6 @@ def register_default_tools(registry: ToolRegistry) -> None:
         WriteToFileTool,
     )
     from cortex.tools.search_tools import GrepSearchTool
-    from cortex.tools.browser_tools import WebSearchTool, WebFetchTool, XiaohongshuSearchTool, XiaohongshuReadNoteTool, XiaohongshuPublishTool, GeminiGenerateImageTool, GeminiGenerateVideoTool
     from cortex.tools.advanced_tools import (
         CompileTool,
         GitCommitTool,
@@ -2472,10 +2250,6 @@ def register_default_tools(registry: ToolRegistry) -> None:
         ParallelSubagentTool,
         TaskSubagentTool,
     )
-    from cortex.tools.afcp_tools import (
-        CreateAfcpTaskTool,
-        CheckAfcpTaskTool,
-    )
     from cortex.tools.memory_tools import (
         MemorySaveTool,
         MemorySearchTool,
@@ -2484,30 +2258,6 @@ def register_default_tools(registry: ToolRegistry) -> None:
         MemoryDeleteTool,
         MemoryImportTool,
     )
-    from cortex.tools.schedule_tools import (
-        ManageScheduleTool,
-        ScheduleCronTool,
-        SleepTool,
-    )
-    from cortex.tools.work_item_tools import CreateWorkItemTool, UpdateWorkItemTool, ListWorkItemsTool
-    from cortex.tools.swarm import (
-        AwaitMessageTool,
-        SendMessageTool,
-        TeamCreateTool,
-    )
-    from cortex.tools.ide_tools import JumpToLineTool
-    from cortex.tools.universal_browser_tools import create_all_tools as create_browser_tools
-    from cortex.tools.computer_tools import ComputerTool
-
-    from cortex.config import CascadeConfig
-    config = CascadeConfig.from_env()
-    search_provider = config.search_provider.strip().lower()
-    if search_provider == "tavily":
-        search_tool = SearchWebTool()
-        fetch_tool = ReadUrlContentTool()
-    else:
-        search_tool = WebSearchTool()
-        fetch_tool = WebFetchTool()
 
     tools = [
         # ── File operations (8) ──
@@ -2521,13 +2271,8 @@ def register_default_tools(registry: ToolRegistry) -> None:
         RelatedFilesTool(),
         # ── Search (3) ──
         GrepSearchTool(),
-        search_tool,
-        fetch_tool,
-        XiaohongshuSearchTool(),
-        XiaohongshuReadNoteTool(),
-        XiaohongshuPublishTool(),
-        GeminiGenerateImageTool(),
-        GeminiGenerateVideoTool(),
+        SearchWebTool(),
+        ReadUrlContentTool(),
         FindAllReferencesTool(),
         # ── Terminal (4) ──
         RunCommandTool(),
@@ -2568,32 +2313,17 @@ def register_default_tools(registry: ToolRegistry) -> None:
         CreateRecipeTool(),
         ProxyWebServerTool(),
         # ── Multi-Agent (8) ──
-        CreateAfcpTaskTool(),
-        CheckAfcpTaskTool(),
         TaskSubagentTool(),
         GetSubagentResultTool(),
         ParallelSubagentTool(),
-        TeamCreateTool(),
-        SendMessageTool(),
-        AwaitMessageTool(),
         # ── Schedule & sleep (3) ──
-        SleepTool(),
-        ScheduleCronTool(),
-        ManageScheduleTool(),
         # ── Skill & Notify (2) ──
         CreateSkillTool(),
         NotifyUserTool(),
         NotifyWeChatTool(),
         # ── Work Items (3) ──
-        CreateWorkItemTool(),
-        UpdateWorkItemTool(),
-        ListWorkItemsTool(),
         # ── IDE Bridge (1) ──
-        JumpToLineTool(),
         # ── Universal Browser (10) ──
-        *create_browser_tools(),
-        # ── macOS Native Computer Use (1) ──
-        ComputerTool(),
     ]
 
 

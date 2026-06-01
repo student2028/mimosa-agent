@@ -38,25 +38,7 @@ from cortex.engine import CascadeExecutor, register_default_tools, register_mcp_
 from cortex.llm.client import LLMClient
 from cortex.mcp_manager import MCPManager
 from cortex.memory.runtime import build_memory_manager
-from cortex.arena import (
-    Arena,
-    ArenaMode,
-    ArenaOrchestrator,
-    ArenaTaskState,
-    ArtifactKind,
-    DiscussionStatus,
-    OrchestrationPolicy,
-    ParticipantKind,
-    WorkItem,
-    WorkItemStatus,
-    get_arena_manager,
-)
 from cortex.session import get_session_manager, CascadeRunState
-from cortex.scheduler.proactive import (
-    build_schedule_execution_prompt,
-    ensure_nightly_planner_schedule,
-    run_proactive_planner,
-)
 from cortex.tools.registry import ToolRegistry
 from cortex.trajectory import CortexTrajectoryStep
 
@@ -72,12 +54,10 @@ CORTEX_DIR = BASE_DIR / ".cortex"
 SKILLS_DIR = CORTEX_DIR / "skills"
 CONFIG_FILE = CORTEX_DIR / "config.json"
 AGENT_PROFILES_FILE = CORTEX_DIR / "agent_profiles.json"
-ARENAS_DIR = CORTEX_DIR / "rooms"
 TASKS_DIR = CORTEX_DIR / "tasks"
 FEISHU_DIR = BASE_DIR / "feishu"
 FEISHU_DATA_DIR = FEISHU_DIR / "data"
 FEISHU_CHATS_FILE = FEISHU_DATA_DIR / "feishu_chats.json"
-FEISHU_NOTIFY_QUEUE_FILE = FEISHU_DATA_DIR / "notify_queue.json"
 WECHAT_DIR = BASE_DIR / "wechat"
 WECHAT_DATA_DIR = WECHAT_DIR / "data"
 WECHAT_NOTIFY_QUEUE_FILE = WECHAT_DATA_DIR / "notify_queue.json"
@@ -297,7 +277,7 @@ _cortex_db = CortexDB(str(CORTEX_DIR / "cortex.db"))
 # ── Notification Manager ──
 from cortex.notify import (
     DesktopChannel,
-    FeishuChannel,
+    
     Notification,
     NotificationManager,
     WeChatChannel,
@@ -306,7 +286,7 @@ from cortex.notify import (
 
 _notification_manager = NotificationManager(db=_cortex_db)
 _notification_manager.register(DesktopChannel())
-_notification_manager.register(FeishuChannel(queue_file=FEISHU_NOTIFY_QUEUE_FILE))
+
 _notification_manager.register(WeChatChannel(queue_file=WECHAT_NOTIFY_QUEUE_FILE))
 # Webhook channel is configured dynamically via /v1/notify/config
 _webhook_url = os.environ.get("NOTIFY_WEBHOOK_URL", "")
@@ -1329,34 +1309,10 @@ async def lifespan(app: FastAPI):
         logger.error(f"Auto recovery dispatch failed: {e}")
         
     try:
-        get_arena_manager(storage_dir=str(ARENAS_DIR))
         _connect_task = asyncio.create_task(_mcp_manager.connect_all_async())
         await _connect_task
     except (Exception, BaseException) as e:
         logger.error(f"MCP startup connection failed (non-fatal): {e}")
-
-    # Start the Scheduler — production-grade async dispatch engine
-    try:
-        from cortex.scheduler import Scheduler
-
-        _scheduler = Scheduler(
-            arena_manager=get_arena_manager(storage_dir=str(ARENAS_DIR)),
-            run_turns_fn=_run_arena_turns,
-            load_profiles_fn=_load_agent_profiles,
-            run_planner_fn=_run_proactive_planner,
-            store_path=str(ARENAS_DIR / "scheduler.db"),
-            poll_interval_seconds=15.0,
-            max_concurrent=3,
-            job_timeout_seconds=300.0,
-        )
-        await _scheduler.start()
-        app.state.scheduler = _scheduler
-        app.state.run_proactive_planner = _run_proactive_planner
-        logger.warning("Scheduler started (concurrent dispatch engine)")
-    except (Exception, BaseException) as e:
-        if isinstance(e, (KeyboardInterrupt, asyncio.CancelledError)):
-            raise
-        logger.error(f"Scheduler startup failed (non-fatal): {e}")
 
     # ── Global Memory Manager (for REST API) ──
     try:
@@ -1366,26 +1322,9 @@ async def lifespan(app: FastAPI):
         _mem_config.core_memory_file = str(CORTEX_DIR / "core_memory.json")
         app.state.memory_manager = build_memory_manager(_mem_config)
         logger.warning("Global MemoryManager initialized")
-        if _scheduler and _scheduler.state.store:
-            ensure_nightly_planner_schedule(_scheduler.state.store, time_of_day="22:00")
     except (OSError, ImportError, ValueError) as e:
         logger.error(f"MemoryManager init failed (non-fatal): {e}")
         app.state.memory_manager = None
-
-    # Cortex Bridge — IDE WebSocket (cursor / LSP → LLM context)
-    _bridge_ws_server = None
-    try:
-        from cortex.bridge.server import get_bridge_server
-
-        _bridge = get_bridge_server()
-        _bridge_ws_server = await _bridge.start()
-        if _bridge_ws_server:
-            app.state.bridge_ws_server = _bridge_ws_server
-            logger.warning("Cortex Bridge WebSocket listening (IDE eye-track)")
-    except (Exception, BaseException) as e:
-        if isinstance(e, (KeyboardInterrupt, asyncio.CancelledError)):
-            raise
-        logger.error("Bridge server startup failed (non-fatal): %s", e)
 
     _phase6_result = await _start_phase6_signal_server()
     if _phase6_result:
@@ -1433,7 +1372,6 @@ app = FastAPI(
         "提供 REST + SSE 流式接口，覆盖对话、记忆、工具、多 Agent 竞技场、定时任务等能力。\n\n"
         "- **对话引擎**: `/v1/chat/completions` SSE 流式输出\n"
         "- **记忆系统**: Core Memory (始终注入) + Archival Memory (向量搜索)\n"
-        "- **多 Agent**: Arena 协作空间，支持 Handoff / Round-Robin 编排\n"
         "- **定时任务**: Cron / 间隔 / 一次性调度\n"
         "- **工具系统**: 50+ 内置工具 + MCP 扩展\n"
     ),
@@ -1451,8 +1389,6 @@ app = FastAPI(
         {"name": "mcp", "description": "Model Context Protocol 集成"},
         {"name": "tts", "description": "语音合成 (TTS)"},
         {"name": "cascade", "description": "会话/级联生命周期管理"},
-        {"name": "schedules", "description": "定时任务 CRUD"},
-        {"name": "arenas", "description": "多 Agent 竞技场"},
         {"name": "config", "description": "系统配置"},
     ],
     lifespan=lifespan,
@@ -1503,7 +1439,6 @@ from routes.mcp import router as _mcp_router
 from routes.tts import router as _tts_router
 from routes.cascade import router as _cascade_router
 from routes.schedules import router as _schedules_router
-from routes.arenas import router as _arenas_router
 from routes.chats import router as _chats_router
 from routes.app import router as _app_router
 from routes.wechat_login import router as _wechat_login_router
@@ -1518,7 +1453,6 @@ app.include_router(_mcp_router)
 app.include_router(_tts_router)
 app.include_router(_cascade_router)
 app.include_router(_schedules_router)
-app.include_router(_arenas_router)
 app.include_router(_chats_router)
 app.include_router(_app_router)
 app.include_router(_wechat_login_router)
@@ -1537,15 +1471,12 @@ async def health():
     import resource
     mem_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024)
     session_count = len(get_session_manager()._sessions) if get_session_manager() else 0
-    arena_count = len(get_arena_manager()._arenas) if get_arena_manager() else 0
     return {
         "status": "ok",
         "version": _MIMOSA_VERSION,
         "mode": "cascade",
         "uptime_seconds": round(time.time() - _server_start_time, 1),
         "active_sessions": session_count,
-        "active_arenas": arena_count,
-        "scheduler_running": hasattr(app.state, "scheduler") and getattr(app.state.scheduler, "running", False),
         "mcp_connections": len(_mcp_manager.get_server_states()) if _mcp_manager else 0,
         "memory_mb": round(mem_mb, 1),
     }
@@ -1819,297 +1750,9 @@ def _format_sse_event(cascade_id: str, etype: str, edata) -> str | None:
     return None
 
 
-_room_orchestrator = ArenaOrchestrator()
-_work_coordinator = ()
-
 
 def _default_model_id() -> str:
     return MODEL_OPTIONS[0]["id"] if MODEL_OPTIONS else ""
-
-
-def _parse_participant_kind(raw_kind: str) -> ParticipantKind:
-    try:
-        return ParticipantKind((raw_kind or "user").strip().lower())
-    except ValueError:
-        raise ValueError(f"Unsupported participant kind: {raw_kind}")
-
-
-def _parse_orchestration_policy(raw_policy: str) -> OrchestrationPolicy:
-    try:
-        return OrchestrationPolicy((raw_policy or "handoff").strip().lower())
-    except ValueError:
-        raise ValueError(f"Unsupported orchestration policy: {raw_policy}")
-
-
-def _parse_room_mode(raw_mode: str) -> ArenaMode:
-    try:
-        return ArenaMode((raw_mode or "discuss").strip().lower())
-    except ValueError:
-        raise ValueError(f"Unsupported arena mode: {raw_mode}")
-
-
-def _format_room_sse_event(event) -> str:
-    return _sse_event({"room_event": event.to_dict()})
-
-
-def _participant_storage_scope(arena: Arena, participant_id: str) -> dict[str, str]:
-    participant_root = ARENAS_DIR / arena.arena_id / "participants" / participant_id
-    return {
-        "root_dir": str(participant_root),
-        "memory_dir": str(participant_root / "memories"),
-        "core_memory_file": str(participant_root / "core_memory.json"),
-        "checkpoint_dir": str(participant_root / "checkpoints"),
-    }
-
-
-def _validate_arena_participants(participants: Any) -> None:
-    """Pre-validate participant list without mutating any arena. Raises ValueError."""
-    if not isinstance(participants, list):
-        return
-    for item in participants:
-        if not isinstance(item, dict):
-            continue
-        profile_id = str(item.get("agent_profile_id") or "").strip()
-        if profile_id and not _get_agent_profile(profile_id):
-            raise ValueError(f"agent profile not found: {profile_id}")
-
-
-def _apply_arena_participants(arena: Arena, participants: Any) -> None:
-    if not isinstance(participants, list):
-        return
-
-    existing_profile_ids: set[str] = set()
-    existing_names: set[str] = set()
-    for p in arena.participants.values():
-        pid = (p.metadata or {}).get("agent_profile_id", "")
-        if pid:
-            existing_profile_ids.add(pid)
-        existing_names.add(p.name.lower())
-
-    for item in participants:
-        if not isinstance(item, dict):
-            continue
-        profile_id = str(item.get("agent_profile_id") or "").strip()
-        profile = _get_agent_profile(profile_id) if profile_id else None
-        if profile_id and not profile:
-            raise ValueError(f"agent profile not found: {profile_id}")
-
-        if profile_id and profile_id in existing_profile_ids:
-            continue
-
-        kind_raw = str(item.get("kind") or ("agent" if profile else "user"))
-        kind = _parse_participant_kind(kind_raw)
-        metadata = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
-        if profile:
-            metadata = {
-                **dict(profile.get("metadata") or {}),
-                **metadata,
-                "agent_profile_id": profile["agent_id"],
-                "agent_profile_name": profile["name"],
-                "agent_profile_avatar": profile.get("avatar", ""),
-                "agent_profile_tags": list(profile.get("tags") or []),
-                "agent_profile_snapshot": {
-                    "agent_id": profile["agent_id"],
-                    "name": profile["name"],
-                    "model": profile["model"],
-                    "role_prompt": profile["role_prompt"],
-                    "avatar": profile.get("avatar", ""),
-                    "tags": list(profile.get("tags") or []),
-                },
-            }
-
-        name = str(item.get("name") or (profile["name"] if profile else kind.value.title())).strip() or kind.value.title()
-        if name.lower() in existing_names and kind == ParticipantKind.AGENT:
-            continue
-
-        arena.add_participant(
-            name=name,
-            kind=kind,
-            role_prompt=str(item.get("role_prompt") or (profile["role_prompt"] if profile else "")),
-            model=str(item.get("model") or (profile["model"] if profile else "")),
-            metadata=metadata,
-        )
-        if profile_id:
-            existing_profile_ids.add(profile_id)
-        existing_names.add(name.lower())
-
-    if not any(p.kind == ParticipantKind.USER for p in arena.participants.values()):
-        arena.add_participant(name="User", kind=ParticipantKind.USER)
-
-
-def _sync_task_room_view(task_id: str) -> None:
-    task = get_task_manager(storage_dir=TASKS_DIR).get_task(task_id)
-    if not task or not task.linked_arena_id:
-        return
-    arena = get_arena_manager(storage_dir=ARENAS_DIR).get_arena(task.linked_arena_id)
-    if not arena:
-        return
-    _work_coordinator.sync_room_view(task, arena)
-
-
-async def _run_arena_turns(
-    arena: Arena,
-    turns: int = 1,
-    participant_ids: list[str] | None = None,
-) -> list[dict]:
-    generated_messages: list[dict] = []
-    for _turn_idx in range(turns):
-        if arena.discussion_status == DiscussionStatus.CONCLUDED:
-            break
-        ids_for_turn = participant_ids if _turn_idx == 0 else None
-        speakers = _room_orchestrator.choose_next_speakers(
-            arena,
-            turns=1,
-            participant_ids=ids_for_turn,
-        )
-        if not speakers:
-            if not generated_messages:
-                arena.append_event(
-                    "orchestrator.idle",
-                    {"reason": "no_agent_participants"},
-                )
-            break
-        speaker = speakers[0]
-        if not speaker.cascade_id:
-            speaker.cascade_id = uuid.uuid4().hex[:16]
-        storage_scope = _participant_storage_scope(arena, speaker.participant_id)
-
-        # Each arena turn gets a fresh cascade_id so the executor starts
-        # with an empty trajectory. Context is managed by the arena's
-        # layered memory system (ContextAssembler + transcript), not by
-        # executor trajectory accumulation.
-        turn_cascade_id = uuid.uuid4().hex[:16]
-
-        chunks: list[str] = []
-        final_text: dict[str, str] = {"value": ""}
-
-        def _listener(etype: str, edata, participant=speaker) -> None:
-            participant_payload = participant.to_dict()
-            if etype == "content":
-                text = str(edata or "")
-                if text:
-                    chunks.append(text)
-                    arena.append_event(
-                        "agent.turn.delta",
-                        {
-                            "participant": participant_payload,
-                            "cascade_id": turn_cascade_id,
-                            "text": text,
-                        },
-                    )
-            elif etype == "thinking":
-                arena.append_event(
-                    "agent.turn.thinking",
-                    {
-                        "participant": participant_payload,
-                        "cascade_id": turn_cascade_id,
-                        "thought": edata,
-                    },
-                )
-            elif etype == "tool_call":
-                arena.append_event(
-                    "agent.turn.tool_call",
-                    {
-                        "participant": participant_payload,
-                        "cascade_id": turn_cascade_id,
-                        "tool_call": edata,
-                    },
-                )
-            elif etype == "error":
-                arena.mark_participant_error(
-                    participant,
-                    cascade_id=turn_cascade_id,
-                    error=str(edata),
-                )
-                arena.append_event(
-                    "agent.turn.error",
-                    {
-                        "participant": participant_payload,
-                        "cascade_id": turn_cascade_id,
-                        "error": str(edata),
-                    },
-                )
-            elif etype == "final":
-                final_text["value"] = str(edata or "")
-
-        arena.append_event(
-            "orchestrator.turn.assigned",
-            {"participant": speaker.to_dict()},
-        )
-        prompt = _room_orchestrator.build_turn_prompt(arena, speaker)
-        arena.append_event(
-            "agent.turn.started",
-            {
-                "participant": speaker.to_dict(),
-                "cascade_id": turn_cascade_id,
-            },
-        )
-        live_model = speaker.model
-        profile_id = (speaker.metadata or {}).get("agent_profile_id", "")
-        if profile_id:
-            live_profile = _get_agent_profile(profile_id)
-            if live_profile and live_profile.get("model"):
-                live_model = live_profile["model"]
-        runner = StreamingAgentRunner(
-            model=live_model or _default_model_id(),
-            cascade_id=turn_cascade_id,
-            system_prompt_append=_room_orchestrator.build_system_prompt(arena, speaker),
-            event_listener=_listener,
-            storage_scope=storage_scope,
-        )
-        async for _ in runner.run_and_stream(prompt):
-            pass
-
-        raw_text = "".join(chunks).strip() or final_text["value"].strip()
-        if raw_text:
-            arena.mark_participant_recovered(speaker, reason="non_empty_output")
-            clean_text, annotations = _room_orchestrator.extract_annotations(raw_text)
-            handoff_name = annotations.get("handoff", "")
-            msg_meta: dict[str, Any] = {"cascade_id": turn_cascade_id}
-            if handoff_name:
-                msg_meta["handoff_to"] = handoff_name
-            for key in ("handoff_summary", "stance", "issue", "target", "resolution", "terminate"):
-                if annotations.get(key):
-                    msg_meta[key] = annotations[key]
-            message = arena.append_message(
-                speaker,
-                clean_text,
-                metadata=msg_meta,
-            )
-            signal = arena.record_discussion_signal(
-                speaker,
-                stance=annotations.get("stance", ""),
-                issue=annotations.get("issue", ""),
-                target=annotations.get("target", ""),
-                resolution=annotations.get("resolution", ""),
-                terminate=annotations.get("terminate", ""),
-            )
-            generated_messages.append(message.to_dict())
-            arena.append_event(
-                "agent.turn.completed",
-                {
-                    "participant": speaker.to_dict(),
-                    "cascade_id": turn_cascade_id,
-                    "message": message.to_dict(),
-                    "handoff_to": handoff_name or None,
-                    "signal": signal.to_dict() if signal else None,
-                },
-            )
-        else:
-            arena.mark_participant_silent(
-                speaker,
-                cascade_id=turn_cascade_id,
-                reason="empty_output",
-            )
-            arena.append_event(
-                "agent.turn.completed",
-                {
-                    "participant": speaker.to_dict(),
-                    "cascade_id": turn_cascade_id,
-                    "message": None,
-                },
-            )
-    return generated_messages
 
 
 def _save_uploaded_images(
@@ -2255,7 +1898,7 @@ def _load_feishu_chat_records() -> list[dict]:
 
 def _queue_feishu_notification(title: str, content: str) -> str:
     # Delegate to the unified NotificationManager to avoid dual-writer race
-    # on FEISHU_NOTIFY_QUEUE_FILE.  The FeishuChannel inside the manager
+    # on FEISHU_NOTIFY_QUEUE_FILE.  The  inside the manager
     # handles locking and atomic writes.
     notif = _notification_manager.notify(
         title=title,
@@ -2476,8 +2119,6 @@ async def chat_completions(request: Request):
                     mult = 3600; clean_dur = clean_dur[:-1]
                 
                 interval_s = float(clean_dur) * mult
-                from cortex.scheduler.state import UserSchedule
-                from cortex.scheduler.schedule import compute_next_run_at
                 
                 sched = getattr(request.app.state, "scheduler", None)
                 if sched and sched.state.store:
@@ -2792,7 +2433,6 @@ def _load_app_config() -> dict:
         "server_url": os.environ.get("CORTEX_PUBLIC_BASE_URL", "").strip().rstrip("/"),
         "features": {
             "tts_enabled": True,
-            "arena_enabled": True,
             "schedule_enabled": True,
         },
     }

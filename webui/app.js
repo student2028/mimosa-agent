@@ -1026,7 +1026,7 @@ async function deleteArenaFromSidebar(arenaId, title) {
       // If currently viewing this arena, go back to chat
       if (state.activeArena && state.activeArena.arena_id === arenaId) {
         state.activeArena = null;
-        document.getElementById("arena-view").style.display = "none";
+//         document.getElementById("arena-view").style.display = "none";
         document.getElementById("chat-main").style.display = "";
       }
       renderChatHistoryList();
@@ -1080,13 +1080,13 @@ function renderChatHistoryList() {
       deleteBtn.className = "chat-history-delete";
       deleteBtn.innerHTML = '&times;';
       deleteBtn.title = "Delete";
-      deleteBtn.addEventListener("click", (e) => {
+      deleteBtn?.addEventListener("click", (e) => {
         e.stopPropagation();
         deleteChatFromHistory(chat.id);
       });
       item.appendChild(deleteBtn);
 
-      item.addEventListener("click", () => switchToChat(chat.id));
+      item?.addEventListener("click", () => switchToChat(chat.id));
       elements.chatHistoryList.appendChild(item);
     }
   }
@@ -1097,7 +1097,7 @@ function renderChatHistoryList() {
     toggleBtn.textContent = showAll
       ? `Show less ▲`
       : `Show more (${state.chatHistory.length - LIMIT}) ▼`;
-    toggleBtn.addEventListener("click", () => {
+    toggleBtn?.addEventListener("click", () => {
       state.showAllChats = !state.showAllChats;
       renderChatHistoryList();
     });
@@ -1119,13 +1119,13 @@ function renderChatHistoryList() {
       deleteBtn.className = "chat-delete-btn arena-delete-btn";
       deleteBtn.innerHTML = "×";
       deleteBtn.title = "Delete group chat";
-      deleteBtn.addEventListener("click", (e) => {
+      deleteBtn?.addEventListener("click", (e) => {
         e.stopPropagation();
         deleteArenaFromSidebar(arena.arena_id, arena.title);
       });
       item.appendChild(deleteBtn);
 
-      item.addEventListener("click", () => openArena(arena.arena_id));
+      item?.addEventListener("click", () => openArena(arena.arena_id));
       elements.chatHistoryList.appendChild(item);
     }
   }
@@ -1170,7 +1170,7 @@ function renderFeishuChatHistoryList() {
     label.textContent = chat.title || "Feishu Chat";
     item.appendChild(label);
 
-    item.addEventListener("click", () => switchToFeishuChat(chat.cascadeId));
+    item?.addEventListener("click", () => switchToFeishuChat(chat.cascadeId));
     elements.feishuChatHistoryList.appendChild(item);
   }
 
@@ -1180,7 +1180,7 @@ function renderFeishuChatHistoryList() {
     toggleBtn.textContent = showAll
       ? `Show less ▲`
       : `Show more (${state.feishuChats.length - LIMIT}) ▼`;
-    toggleBtn.addEventListener("click", () => {
+    toggleBtn?.addEventListener("click", () => {
       state.showAllFeishuChats = !state.showAllFeishuChats;
       renderFeishuChatHistoryList();
     });
@@ -1429,7 +1429,7 @@ function showConfirm(message) {
     document.body.appendChild(overlay);
     overlay.querySelector(".confirm-yes").addEventListener("click", () => { overlay.remove(); resolve(true); });
     overlay.querySelector(".confirm-no").addEventListener("click", () => { overlay.remove(); resolve(false); });
-    overlay.addEventListener("click", (e) => { if (e.target === overlay) { overlay.remove(); resolve(false); } });
+    overlay?.addEventListener("click", (e) => { if (e.target === overlay) { overlay.remove(); resolve(false); } });
   });
 }
 
@@ -1510,7 +1510,7 @@ function showAddCardModal() {
 
   let selectedIcon = PRESET_ICONS[0];
   overlay.querySelectorAll(".icon-option").forEach(btn => {
-    btn.addEventListener("click", () => {
+    btn?.addEventListener("click", () => {
       overlay.querySelectorAll(".icon-option").forEach(b => b.classList.remove("selected"));
       btn.classList.add("selected");
       selectedIcon = btn.dataset.icon;
@@ -1520,7 +1520,7 @@ function showAddCardModal() {
   const closeModal = () => overlay.remove();
   overlay.querySelector(".card-modal-close").addEventListener("click", closeModal);
   overlay.querySelector(".card-modal-cancel").addEventListener("click", closeModal);
-  overlay.addEventListener("click", (e) => { if (e.target === overlay) closeModal(); });
+  overlay?.addEventListener("click", (e) => { if (e.target === overlay) closeModal(); });
 
   overlay.querySelector(".card-modal-save").addEventListener("click", async () => {
     const title = document.getElementById("card-title-input").value.trim();
@@ -1579,7 +1579,7 @@ function bindChipEvents() {
     let hasMoved = false;
 
     // Click to send prompt (only if not dragging)
-    chip.addEventListener("click", (e) => {
+    chip?.addEventListener("click", (e) => {
       if (e.target.classList.contains("chip-delete")) return;
       if (hasMoved) { hasMoved = false; return; }
       const prompt = chip.dataset.prompt;
@@ -1590,7 +1590,7 @@ function bindChipEvents() {
     });
 
     // ── Free-form mouse drag ──
-    chip.addEventListener("mousedown", (e) => {
+    chip?.addEventListener("mousedown", (e) => {
       if (e.target.classList.contains("chip-delete")) return;
       if (e.button !== 0) return;
       e.preventDefault();
@@ -1642,14 +1642,14 @@ function bindChipEvents() {
         }
       };
 
-      document.addEventListener("mousemove", onMove);
-      document.addEventListener("mouseup", onUp);
+      document?.addEventListener("mousemove", onMove);
+      document?.addEventListener("mouseup", onUp);
     });
   });
 
   // Delete buttons
   elements.chatMessages.querySelectorAll(".chip-delete").forEach(btn => {
-    btn.addEventListener("click", (e) => {
+    btn?.addEventListener("click", (e) => {
       e.stopPropagation();
       deleteCustomCard(btn.dataset.cardId);
     });
@@ -1795,7 +1795,7 @@ function renderDropdownItems(filter = "") {
 
       item.appendChild(metaSpan);
 
-      item.addEventListener("click", () => {
+      item?.addEventListener("click", () => {
         selectModel(uid);
         closeModelDropdown();
       });
@@ -1843,7 +1843,7 @@ function closeModelDropdown() {
 }
 
 // Close dropdown when clicking outside
-document.addEventListener("click", (e) => {
+document?.addEventListener("click", (e) => {
   const dropdown = elements.modelDropdown;
   if (!dropdown || dropdown.classList.contains("hidden")) return;
   const wrapper = e.target.closest(".model-picker-wrapper");
@@ -1920,7 +1920,7 @@ function renderAgentDropdownItems(filterText = "") {
       baseItem.type = "button";
       baseItem.className = `model-dropdown-item${!selectedAgentId ? " selected" : ""}`;
       baseItem.innerHTML = `<span class="model-dropdown-item-name">Base Assistant</span><span class="model-dropdown-item-meta"><span class="model-dropdown-item-check">${!selectedAgentId ? "✓" : ""}</span></span>`;
-      baseItem.addEventListener("click", () => {
+      baseItem?.addEventListener("click", () => {
         selectAgent("");
         closeAgentDropdown();
         saveCurrentChat();
@@ -1955,7 +1955,7 @@ function renderAgentDropdownItems(filterText = "") {
 
       item.appendChild(metaSpan);
 
-      item.addEventListener("click", () => {
+      item?.addEventListener("click", () => {
         selectAgent(profile.agent_id);
         closeAgentDropdown();
         saveCurrentChat();
@@ -1999,7 +1999,7 @@ function closeAgentDropdown() {
   elements.agentPickerTrigger?.classList.remove("active");
 }
 
-document.addEventListener("click", (e) => {
+document?.addEventListener("click", (e) => {
   const dropdown = elements.agentDropdown;
   if (!dropdown || dropdown.classList.contains("hidden")) return;
   const wrapper = e.target.closest(".agent-picker-wrapper");
@@ -2077,7 +2077,7 @@ function createMessageElement(role, content = "", attachments = []) {
       <button class="msg-action-btn" data-action="copy" title="复制"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button>
       <button class="msg-action-btn" data-action="edit" title="编辑"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
     `;
-    userActions.addEventListener("click", (e) => {
+    userActions?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
       const action = btn.dataset.action;
@@ -2119,7 +2119,7 @@ function createMessageElement(role, content = "", attachments = []) {
       <button class="msg-action-btn" data-action="tts" title="朗读"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 010 14.14"/><path d="M15.54 8.46a5 5 0 010 7.07"/></svg></button>
       <button class="msg-action-btn" data-action="toggle-raw" title="切换原始/渲染"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></button>
     `;
-    assistantActions.addEventListener("click", (e) => {
+    assistantActions?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
       const action = btn.dataset.action;
@@ -2304,7 +2304,7 @@ function renderAssistantThoughts(assistantMessage) {
     card.appendChild(body);
 
     // Toggle expand/collapse
-    header.addEventListener("click", () => {
+    header?.addEventListener("click", () => {
       const isOpen = !body.classList.contains("thoughts-collapsed");
       body.classList.toggle("thoughts-collapsed", !isOpen);
       header.querySelector(".thoughts-chevron").textContent = isOpen ? "﹀" : "︿";
@@ -2395,7 +2395,7 @@ function renderAssistantSteps(assistantMessage) {
       let expanded = openSteps.has(stepKey);
       todoList.style.display = expanded ? "block" : "none";
       todoHeader.querySelector(".todo-expand-icon").textContent = expanded ? "⌄" : "›";
-      todoHeader.addEventListener("click", () => {
+      todoHeader?.addEventListener("click", () => {
         expanded = !expanded;
         todoList.style.display = expanded ? "block" : "none";
         todoHeader.querySelector(".todo-expand-icon").textContent = expanded ? "⌄" : "›";
@@ -2500,7 +2500,7 @@ function renderAssistantSteps(assistantMessage) {
         btn.appendChild(arrow);
 
         if (!isAnswered) {
-          btn.addEventListener("click", () => {
+          btn?.addEventListener("click", () => {
             // Mark as answered to prevent double-click
             assistantMessage._questionAnswered = true;
             assistantMessage._selectedOptionIdx = idx;
@@ -2598,7 +2598,7 @@ function renderAssistantSteps(assistantMessage) {
       } else {
         cancelBtn.textContent = "⏹ 取消";
         cancelBtn.title = "取消当前命令";
-        cancelBtn.addEventListener("click", async (e) => {
+        cancelBtn?.addEventListener("click", async (e) => {
           e.preventDefault();
           e.stopPropagation();
           if (!state.cascadeId) return;
@@ -3722,14 +3722,14 @@ function handleSuggestionClick(event) {
   elements.promptInput.focus();
 }
 
-elements.composerForm.addEventListener("submit", handleSubmit);
+elements.composerForm?.addEventListener("submit", handleSubmit);
 
 // ─── Attachment event listeners ───
 if (elements.attachButton) {
-  elements.attachButton.addEventListener("click", () => elements.fileInput.click());
+  elements.attachButton?.addEventListener("click", () => elements.fileInput.click());
 }
 if (elements.fileInput) {
-  elements.fileInput.addEventListener("change", (e) => {
+  elements.fileInput?.addEventListener("change", (e) => {
     if (e.target.files.length) handleFileSelect(e.target.files);
     e.target.value = ""; // reset so same file can be re-selected
   });
@@ -3776,7 +3776,7 @@ async function browseDir(path) {
     }
     // Wire up click to drill into subdirectory
     elements.workdirDirList.querySelectorAll(".workdir-dir-item").forEach(item => {
-      item.addEventListener("click", () => browseDir(item.dataset.path));
+      item?.addEventListener("click", () => browseDir(item.dataset.path));
     });
     // Wire up parent button
     elements.workdirUpBtn.onclick = () => { if (data.parent) browseDir(data.parent); };
@@ -3821,19 +3821,19 @@ function selectWorkdir() {
 }
 
 if (elements.workdirButton) {
-  elements.workdirButton.addEventListener("click", (e) => {
+  elements.workdirButton?.addEventListener("click", (e) => {
     e.stopPropagation();
     toggleWorkdirDropdown();
   });
 }
 if (elements.workdirRefreshBtn) {
-  elements.workdirRefreshBtn.addEventListener("click", (e) => {
+  elements.workdirRefreshBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     fetchDefaultWorkdir();
   });
 }
 if (elements.workdirOpenBrowseBtn) {
-  elements.workdirOpenBrowseBtn.addEventListener("click", (e) => {
+  elements.workdirOpenBrowseBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     elements.workdirViewInfo.classList.add("hidden");
     elements.workdirViewBrowse.classList.remove("hidden");
@@ -3841,22 +3841,22 @@ if (elements.workdirOpenBrowseBtn) {
   });
 }
 if (elements.workdirSelectBtn) {
-  elements.workdirSelectBtn.addEventListener("click", (e) => { e.stopPropagation(); selectWorkdir(); });
+  elements.workdirSelectBtn?.addEventListener("click", (e) => { e.stopPropagation(); selectWorkdir(); });
 }
 if (elements.workdirCancelBtn) {
-  elements.workdirCancelBtn.addEventListener("click", (e) => {
+  elements.workdirCancelBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     elements.workdirViewBrowse.classList.add("hidden");
     elements.workdirViewInfo.classList.remove("hidden");
   });
 }
 if (elements.workdirArtifactsToggle) {
-  elements.workdirArtifactsToggle.addEventListener("change", (e) => {
+  elements.workdirArtifactsToggle?.addEventListener("change", (e) => {
     state.artifactsMode = e.target.checked;
   });
 }
 // Close workdir dropdown when clicking outside
-document.addEventListener("click", (e) => {
+document?.addEventListener("click", (e) => {
   if (elements.workdirDropdown && !elements.workdirDropdown.classList.contains("hidden")) {
     const wrapper = elements.workdirDropdown.closest(".workdir-picker-wrapper");
     if (wrapper && !wrapper.contains(e.target)) {
@@ -3866,21 +3866,21 @@ document.addEventListener("click", (e) => {
 });
 
 // Drag-and-drop support
-elements.composerForm.addEventListener("dragover", (e) => {
+elements.composerForm?.addEventListener("dragover", (e) => {
   e.preventDefault();
   elements.composerForm.classList.add("drag-over");
 });
-elements.composerForm.addEventListener("dragleave", () => {
+elements.composerForm?.addEventListener("dragleave", () => {
   elements.composerForm.classList.remove("drag-over");
 });
-elements.composerForm.addEventListener("drop", (e) => {
+elements.composerForm?.addEventListener("drop", (e) => {
   e.preventDefault();
   elements.composerForm.classList.remove("drag-over");
   if (e.dataTransfer.files.length) handleFileSelect(e.dataTransfer.files);
 });
 
 // Paste image support (Ctrl+V)
-elements.promptInput.addEventListener("paste", (e) => {
+elements.promptInput?.addEventListener("paste", (e) => {
   const items = e.clipboardData?.items;
   if (!items) return;
   const imageFiles = [];
@@ -3892,28 +3892,28 @@ elements.promptInput.addEventListener("paste", (e) => {
   }
   if (imageFiles.length) handleFileSelect(imageFiles);
 });
-elements.promptInput.addEventListener("input", autoResizeTextarea);
-elements.modelSelect.addEventListener("change", () => {
+elements.promptInput?.addEventListener("input", autoResizeTextarea);
+elements.modelSelect?.addEventListener("change", () => {
   storeSelectedModel(elements.modelSelect.value);
   syncSelectedModelUI();
 });
-elements.chatMessages.addEventListener("click", handleSuggestionClick);
+elements.chatMessages?.addEventListener("click", handleSuggestionClick);
 
-elements.promptInput.addEventListener("keydown", (event) => {
+elements.promptInput?.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
     elements.composerForm.requestSubmit();
   }
 });
 
-elements.stopButton.addEventListener("click", () => {
+elements.stopButton?.addEventListener("click", () => {
   if (state.abortController) {
     state.abortController.abort();
   }
   void cancelActiveCascade();
 });
 
-elements.newChatButton.addEventListener("click", () => {
+elements.newChatButton?.addEventListener("click", () => {
   resetConversation();
 });
 elements.newGchatButton?.addEventListener("click", () => {
@@ -3969,15 +3969,15 @@ elements.agentSearchInput?.addEventListener("click", (e) => {
   e.stopPropagation();
 });
 
-elements.saveSettingsButton.addEventListener("click", async () => {
+elements.saveSettingsButton?.addEventListener("click", async () => {
   await saveConfig();
 });
 
-elements.refreshSkillsButton.addEventListener("click", loadSkills);
-elements.skillSelect.addEventListener("change", selectSkill);
-elements.saveSkillButton.addEventListener("click", saveSkill);
-elements.deleteSkillButton.addEventListener("click", deleteSkill);
-elements.createSkillButton.addEventListener("click", prepareCreateSkill);
+elements.refreshSkillsButton?.addEventListener("click", loadSkills);
+elements.skillSelect?.addEventListener("change", selectSkill);
+elements.saveSkillButton?.addEventListener("click", saveSkill);
+elements.deleteSkillButton?.addEventListener("click", deleteSkill);
+elements.createSkillButton?.addEventListener("click", prepareCreateSkill);
 
 const closeSkillModal = () => {
   elements.skillEditorModal.classList.add("hidden");
@@ -3997,7 +3997,7 @@ elements.closeSettingsButton?.addEventListener("click", () => {
 
 // Settings tab switching
 document.querySelectorAll(".settings-tab").forEach(tab => {
-  tab.addEventListener("click", () => {
+  tab?.addEventListener("click", () => {
     document.querySelectorAll(".settings-tab").forEach(t => t.classList.remove("active"));
     document.querySelectorAll(".settings-tab-panel").forEach(p => p.classList.remove("active"));
     tab.classList.add("active");
@@ -4130,7 +4130,7 @@ function renderAgentTemplateTabs() {
     `;
   }).join("");
   elements.agentTemplateTabs.querySelectorAll("[data-agent-template-category]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button?.addEventListener("click", () => {
       state.activeAgentTemplateCategory = button.dataset.agentTemplateCategory || "role";
       renderAgentTemplateTabs();
       renderAgentTemplateList();
@@ -4170,7 +4170,7 @@ function renderAgentTemplateList() {
     </button>
   `).join("");
   elements.agentTemplateList.querySelectorAll("[data-agent-template]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button?.addEventListener("click", () => {
       applyAgentTemplate(button.dataset.agentTemplate || "");
     });
   });
@@ -4196,7 +4196,7 @@ function renderAgentAvatarTabs() {
     `;
   }).join("");
   elements.agentAvatarTabs.querySelectorAll("[data-agent-avatar-category]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button?.addEventListener("click", () => {
       state.activeAgentAvatarCategory = button.dataset.agentAvatarCategory || "symbols";
       renderAgentAvatarTabs();
       renderAgentAvatarPicker(state.selectedAgentAvatar);
@@ -4228,7 +4228,7 @@ function renderAgentAvatarPicker(selectedAvatar = "🤖") {
     >${escapeHtml(item.value)}<span class="agent-avatar-option-label">${escapeHtml(item.label)}</span></button>
   `).join("");
   elements.agentAvatarPicker.querySelectorAll("[data-agent-avatar]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button?.addEventListener("click", () => {
       state.selectedAgentAvatar = button.dataset.agentAvatar || "🤖";
       state.activeAgentAvatarCategory = getAvatarCategory(state.selectedAgentAvatar);
       clearSelectedAgentTemplate();
@@ -4307,7 +4307,7 @@ function renderManageAgentsList() {
         <div class="manage-agent-role">${escapeHtml(profile.role_prompt || "No role prompt configured.")}</div>
       </div>
     `;
-    item.addEventListener("click", () => {
+    item?.addEventListener("click", () => {
       closeManageAgentsModal();
       openAgentProfileModal(profile);
     });
@@ -4754,7 +4754,7 @@ function renderScheduleList() {
       </div>`;
   }).join("");
   list.querySelectorAll("[data-action]").forEach(el => {
-    el.addEventListener("click", (e) => {
+    el?.addEventListener("click", (e) => {
       e.stopPropagation();
       const id = el.dataset.id;
       const action = el.dataset.action;
@@ -4764,7 +4764,7 @@ function renderScheduleList() {
       else if (action === "run") handleScheduleRun(id);
     });
     if (el.tagName === "INPUT") {
-      el.addEventListener("change", (e) => {
+      el?.addEventListener("change", (e) => {
         e.stopPropagation();
         handleScheduleToggle(el.dataset.id, el.checked);
       });
@@ -4811,7 +4811,6 @@ function openScheduleModal(editId = null) {
     scheduleEls.dateInput.value = s.date || "";
     scheduleEls.repeatSelect.value = s.repeat || "daily";
     scheduleEls.promptInput.value = s.prompt || "";
-    if (scheduleEls.feishuNotify) scheduleEls.feishuNotify.checked = !!s.notify_feishu;
     setSelectedType(s.type || "task");
     // Populate new fields
     const kind = s.schedule_kind || "simple";
@@ -4866,11 +4865,10 @@ async function handleScheduleSave() {
   const prompt = scheduleEls.promptInput.value.trim();
   if (!title) { showToast("Please enter a title"); return; }
   if (type === "task" && !prompt) { showToast("Please enter a prompt for the task"); return; }
-  const notify_feishu = scheduleEls.feishuNotify ? scheduleEls.feishuNotify.checked : false;
   const schedule_kind = getScheduleKind();
   // Build body based on kind
-  const body = { title, type, prompt, notify_feishu, schedule_kind };
   // Auto-detect browser timezone
+  const body = { title, type, prompt, schedule_kind };
   try { body.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { }
   if (schedule_kind === "simple") {
     body.time = scheduleEls.timeInput.value;
@@ -4969,14 +4967,14 @@ scheduleEls.deleteBtn?.addEventListener("click", () => {
   if (state.editingScheduleId) handleScheduleDelete(state.editingScheduleId);
 });
 scheduleEls.typeBtns.forEach(btn => {
-  btn.addEventListener("click", () => setSelectedType(btn.dataset.type));
+  btn?.addEventListener("click", () => setSelectedType(btn.dataset.type));
 });
 scheduleEls.kindBtns.forEach(btn => {
-  btn.addEventListener("click", () => setScheduleKind(btn.dataset.kind));
+  btn?.addEventListener("click", () => setScheduleKind(btn.dataset.kind));
 });
 // Cron preset buttons
 document.querySelectorAll(".cron-preset-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
+  btn?.addEventListener("click", () => {
     if (scheduleEls.cronInput) scheduleEls.cronInput.value = btn.dataset.cron;
   });
 });
@@ -5093,7 +5091,7 @@ function renderMemoryList() {
   }).join("");
 
   memoryEls.list.querySelectorAll(".memory-card").forEach(card => {
-    card.addEventListener("click", () => {
+    card?.addEventListener("click", () => {
       const id = card.dataset.id;
       const mem = state.memories.find(m => m.id === id);
       if (mem) openMemoryModal(mem);
@@ -5599,7 +5597,7 @@ function bindArenaMessageCollapse(el) {
   const toggle = el.querySelector(".arena-msg-toggle");
   const wrap = el.querySelector(".arena-msg-content-wrap");
   if (!toggle || !wrap) return;
-  toggle.addEventListener("click", () => {
+  toggle?.addEventListener("click", () => {
     const collapsed = wrap.classList.toggle("is-collapsed");
     toggle.textContent = collapsed ? "Expand" : "Collapse";
   });
@@ -6021,7 +6019,7 @@ function renderArenaInfoPanel() {
           arenaEls.infoTaskBoard.innerHTML = boardHtml;
         }
         arenaEls.infoTaskBoard.querySelectorAll(".arena-open-linked-task").forEach((btn) => {
-          btn.addEventListener("click", () => {
+          btn?.addEventListener("click", () => {
             const id = btn.dataset.openTaskId;
             arenaEls.infoPanel?.classList.remove("open");
             openTask(id);
@@ -6089,7 +6087,7 @@ function renderArenaAgentSelection() {
       </span>
     `).join("");
     arenaEls.selectedAgentChips.querySelectorAll("[data-remove-agent-id]").forEach(btn => {
-      btn.addEventListener("click", () => removeArenaSelectedAgent(btn.dataset.removeAgentId));
+      btn?.addEventListener("click", () => removeArenaSelectedAgent(btn.dataset.removeAgentId));
     });
   }
 
@@ -6129,7 +6127,7 @@ function renderArenaAgentSelection() {
         ${tags.length ? `<div class="arena-agent-choice-tags">${tags.map(tag => `<span class="agent-tag">${escapeHtml(tag)}</span>`).join("")}</div>` : ""}
       </div>
     `;
-    card.addEventListener("click", () => toggleArenaSelectedAgent(profile.agent_id));
+    card?.addEventListener("click", () => toggleArenaSelectedAgent(profile.agent_id));
     arenaEls.agentSelectionList.appendChild(card);
   }
 }
@@ -6374,7 +6372,7 @@ function renderTaskList() {
     createBtn.textContent = "+ New Task";
     createBtn.style.margin = "8px 12px";
     createBtn.style.width = "calc(100% - 24px)";
-    createBtn.addEventListener("click", openCreateTaskModal);
+    createBtn?.addEventListener("click", openCreateTaskModal);
     taskEls.list.appendChild(createBtn);
     return;
   }
@@ -6389,7 +6387,7 @@ function renderTaskList() {
   addBtn.className = "secondary-button small";
   addBtn.textContent = "+";
   addBtn.title = "New Task";
-  addBtn.addEventListener("click", openCreateTaskModal);
+  addBtn?.addEventListener("click", openCreateTaskModal);
   header.appendChild(addBtn);
   taskEls.list.appendChild(header);
 
@@ -6415,7 +6413,7 @@ function renderTaskList() {
       ${dotsHtml}
       <span class="task-list-status" data-status="${escapeHtml(task.status)}">${escapeHtml(task.status)}</span>
     `;
-    item.addEventListener("click", () => openTask(task.task_id));
+    item?.addEventListener("click", () => openTask(task.task_id));
     taskEls.list.appendChild(item);
   }
 }
@@ -6505,7 +6503,7 @@ function renderTaskWorkItems(task) {
   }).join("");
 
   taskEls.workItems.querySelectorAll("[data-action]").forEach(btn => {
-    btn.addEventListener("click", async () => {
+    btn?.addEventListener("click", async () => {
       const wiId = btn.dataset.wiId;
       const action = btn.dataset.action;
       const newStatus = action === "complete" ? "completed" : "blocked";
@@ -6630,7 +6628,7 @@ function renderTaskAgentSelection() {
     return `<span class="arena-selected-agent-chip"><span>${escapeHtml(p.name)}</span><button type="button" data-remove-task-agent="${escapeHtml(id)}">×</button></span>`;
   }).join("");
   taskEls.agentChips.querySelectorAll("[data-remove-task-agent]").forEach(btn => {
-    btn.addEventListener("click", () => {
+    btn?.addEventListener("click", () => {
       state.createTaskSelectedAgentIds = state.createTaskSelectedAgentIds.filter(i => i !== btn.dataset.removeTaskAgent);
       renderTaskAgentSelection();
     });
@@ -6646,7 +6644,7 @@ function renderTaskAgentSelection() {
     </div>`;
   }).join("");
   taskEls.agentList.querySelectorAll("[data-toggle-task-agent]").forEach(el => {
-    el.addEventListener("click", () => {
+    el?.addEventListener("click", () => {
       const id = el.dataset.toggleTaskAgent;
       const set = new Set(state.createTaskSelectedAgentIds);
       if (set.has(id)) set.delete(id); else set.add(id);
@@ -6758,16 +6756,16 @@ taskEls.advancedToggle?.addEventListener("click", () => {
   } catch { }
 
   if (toggleBtn) {
-    toggleBtn.addEventListener("click", () => {
+    toggleBtn?.addEventListener("click", () => {
       setSidebarCollapsed(!appShell.classList.contains("sidebar-collapsed"));
     });
   }
   if (expandBtn) {
-    expandBtn.addEventListener("click", () => setSidebarCollapsed(false));
+    expandBtn?.addEventListener("click", () => setSidebarCollapsed(false));
   }
 
   // Keyboard shortcut: Cmd/Ctrl+B to toggle sidebar
-  document.addEventListener("keydown", (e) => {
+  document?.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "b") {
       e.preventDefault();
       setSidebarCollapsed(!appShell.classList.contains("sidebar-collapsed"));
@@ -6786,9 +6784,9 @@ taskEls.advancedToggle?.addEventListener("click", () => {
     btn.classList.toggle("active", input.value.trim().length > 0);
   }
 
-  input.addEventListener("input", updateState);
+  input?.addEventListener("input", updateState);
   // Also check on focus in case of paste
-  input.addEventListener("focus", updateState);
+  input?.addEventListener("focus", updateState);
   // Initial state
   updateState();
 })();
@@ -6912,13 +6910,13 @@ taskEls.advancedToggle?.addEventListener("click", () => {
   }
 
   // ── Interaction: Mouse ──
-  voiceBtn.addEventListener("mousedown", (e) => {
+  voiceBtn?.addEventListener("mousedown", (e) => {
     e.preventDefault();
     touchStartY = e.clientY;
     startRecording();
   });
 
-  document.addEventListener("mousemove", (e) => {
+  document?.addEventListener("mousemove", (e) => {
     if (!isRecording) return;
     const deltaY = touchStartY - e.clientY;
     if (deltaY > CANCEL_THRESHOLD) {
@@ -6932,18 +6930,18 @@ taskEls.advancedToggle?.addEventListener("click", () => {
     }
   });
 
-  document.addEventListener("mouseup", () => {
+  document?.addEventListener("mouseup", () => {
     if (isRecording) stopRecording();
   });
 
   // ── Interaction: Touch (mobile) ──
-  voiceBtn.addEventListener("touchstart", (e) => {
+  voiceBtn?.addEventListener("touchstart", (e) => {
     e.preventDefault();
     touchStartY = e.touches[0].clientY;
     startRecording();
   }, { passive: false });
 
-  document.addEventListener("touchmove", (e) => {
+  document?.addEventListener("touchmove", (e) => {
     if (!isRecording) return;
     const deltaY = touchStartY - e.touches[0].clientY;
     if (deltaY > CANCEL_THRESHOLD) {
@@ -6957,7 +6955,7 @@ taskEls.advancedToggle?.addEventListener("click", () => {
     }
   }, { passive: true });
 
-  document.addEventListener("touchend", () => {
+  document?.addEventListener("touchend", () => {
     if (isRecording) stopRecording();
   });
 
@@ -7089,10 +7087,10 @@ taskEls.advancedToggle?.addEventListener("click", () => {
     let audio = null;
     let isPlaying = false;
 
-    bubble.addEventListener("click", () => {
+    bubble?.addEventListener("click", () => {
       if (!audio) {
         audio = new Audio(blobUrl);
-        audio.addEventListener("ended", () => {
+        audio?.addEventListener("ended", () => {
           isPlaying = false;
           bubble.classList.remove("playing");
           playBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5,3 19,12 5,21"></polygon></svg>`;

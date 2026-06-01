@@ -2,7 +2,7 @@
 Extended tests for Proactive Capabilities — stress, edge-cases & integration.
 
 Supplements test_proactive.py with:
-  - Concurrency stress tests (manager, feishu, webhook history)
+  - Concurrency stress tests (manager, webhook history)
   - Config persistence round-trip
   - Payload edge cases (unicode, empty, huge)
   - Skills REST API (CRUD)
@@ -136,62 +136,6 @@ class TestNotificationManagerStress:
         t1.join()
 
         assert not errors
-
-
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 14. FeishuChannel — edge cases
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-class TestFeishuChannelEdgeCases:
-    def test_handles_non_list_json(self, tmp_dir):
-        """If queue file contains a dict instead of list, reset gracefully."""
-        from cortex.notify import FeishuChannel, Notification
-        qf = tmp_dir / "q.json"
-        qf.write_text('{"not": "a list"}', encoding="utf-8")
-        ch = FeishuChannel(queue_file=qf)
-        assert ch.send(Notification(title="recover", body="ok")) is True
-        data = json.loads(qf.read_text())
-        assert isinstance(data, list)
-        assert len(data) == 1
-
-    def test_handles_empty_file(self, tmp_dir):
-        from cortex.notify import FeishuChannel, Notification
-        qf = tmp_dir / "q.json"
-        qf.write_text("", encoding="utf-8")
-        ch = FeishuChannel(queue_file=qf)
-        assert ch.send(Notification(title="empty", body="ok")) is True
-
-    def test_unicode_in_notification(self, tmp_dir):
-        from cortex.notify import FeishuChannel, Notification
-        ch = FeishuChannel(queue_file=tmp_dir / "q.json")
-        ch.send(Notification(title="你好🤖", body="Ñoño café ☕"))
-        data = json.loads((tmp_dir / "q.json").read_text())
-        assert data[0]["title"] == "你好🤖"
-        assert "café" in data[0]["content"]
-
-    def test_temp_file_cleaned_on_success(self, tmp_dir):
-        """After atomic write, no .tmp files should linger."""
-        from cortex.notify import FeishuChannel, Notification
-        ch = FeishuChannel(queue_file=tmp_dir / "q.json")
-        for i in range(10):
-            ch.send(Notification(title=f"n{i}", body="x"))
-        tmp_files = list(tmp_dir.glob("*.tmp"))
-        assert len(tmp_files) == 0, f"Leftover temp files: {tmp_files}"
-
-    def test_pruning_preserves_newest(self, tmp_dir):
-        from cortex.notify import FeishuChannel, Notification
-        qf = tmp_dir / "q.json"
-        seed = [{"id": f"id{i}", "title": f"t{i}", "content": "x", "created_at": i}
-                for i in range(600)]
-        qf.write_text(json.dumps(seed), encoding="utf-8")
-        ch = FeishuChannel(queue_file=qf)
-        ch.send(Notification(title="newest", body="z"))
-        data = json.loads(qf.read_text())
-        assert data[-1]["title"] == "newest"
-        # Oldest entries should be gone
-        titles = {d["title"] for d in data}
-        assert "t0" not in titles
-        assert "t1" not in titles
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

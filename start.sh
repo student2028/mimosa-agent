@@ -114,7 +114,6 @@ stop_channel_process() {
 }
 
 cleanup_channels() {
-    stop_channel_process "飞书 Channel " "$LOG_DIR/feishu.pid"
     stop_channel_process "微信 Channel " "$LOG_DIR/wechat.pid"
 }
 
@@ -134,19 +133,13 @@ print_channel_status() {
 }
 
 # ── 启动飞书 Channel ──
-start_feishu() {
-    FEISHU_DIR="$SCRIPT_DIR/feishu"
     if [ -f "$FEISHU_DIR/package.json" ]; then
         ensure_channel_env "$FEISHU_DIR"
         if ! channel_dependencies_ready "$FEISHU_DIR"; then
-            echo -e "${YELLOW}⏭  飞书 Channel 依赖未安装，跳过 (请先执行: cd feishu && npm install)${NC}"
             return 0
         fi
-        FEISHU_LOG="$LOG_DIR/feishu.log"
-        FEISHU_PID_FILE="$LOG_DIR/feishu.pid"
         stop_channel_process "飞书 Channel " "$FEISHU_PID_FILE"
 
-        echo -e "${CYAN}🐦 启动飞书 Channel → 日志: logs/feishu.log${NC}"
         
         # 尝试加载 NVM；nvm 在部分环境下会返回非零，勿让 set -e 中断整条启动链
         export NVM_DIR="$HOME/.nvm"
@@ -166,11 +159,9 @@ start_feishu() {
         echo -e "${GREEN}   飞书 PID: $FEISHU_PID${NC}"
         sleep 1
         if ! kill -0 "$FEISHU_PID" 2>/dev/null; then
-            echo -e "${RED}飞书 Channel 启动后立即退出，请查看 logs/feishu.log${NC}"
             rm -f "$FEISHU_PID_FILE"
         fi
     else
-        echo -e "${YELLOW}⏭  飞书 Channel 未安装，跳过 (缺少 feishu/package.json)${NC}"
     fi
 }
 
@@ -214,10 +205,7 @@ start_wechat() {
 }
 
 # ── 仅在未运行时拉起 IM Channel（守护进程定期补齐；避免误杀仍在运行的进程）──
-maybe_start_feishu() {
-    FEISHU_DIR="$SCRIPT_DIR/feishu"
     [ -f "$FEISHU_DIR/package.json" ] || return 0
-    FEISHU_PID_FILE="$LOG_DIR/feishu.pid"
     if [ -f "$FEISHU_PID_FILE" ]; then
         local p
         p="$(cat "$FEISHU_PID_FILE" 2>/dev/null || true)"
@@ -225,7 +213,6 @@ maybe_start_feishu() {
             return 0
         fi
     fi
-    start_feishu
 }
 
 maybe_start_wechat() {
@@ -278,7 +265,6 @@ case "${1:-}" in
         print_banner
         echo -e "${CYAN}🚀 以 launchd 前台模式启动 (统一管理 Cortex / 飞书 / 微信)...${NC}"
         echo ""
-        start_feishu
         start_wechat
 
         SHUTDOWN_REQUESTED=0
@@ -330,7 +316,6 @@ case "${1:-}" in
         echo -e "${CYAN}   崩溃重启: 指数退避, 最多 20 次${NC}"
         echo -e "${CYAN}   日志轮转: 10MB × 5 份${NC}"
         echo ""
-        start_feishu
         start_wechat
         exec uv run python cortex/daemon.py start --daemon
         ;;
@@ -378,7 +363,6 @@ case "${1:-}" in
             uv run python cortex/daemon.py status 2>/dev/null || python3 cortex/daemon.py status
             STATUS_EXIT=$?
             set -e
-            print_channel_status "飞书 Channel " "$LOG_DIR/feishu.pid"
             print_channel_status "微信 Channel " "$LOG_DIR/wechat.pid"
             exit "$STATUS_EXIT"
         else
@@ -391,7 +375,6 @@ case "${1:-}" in
                 else
                     echo -e "${RED}   健康: ⚠️ 无响应${NC}"
                 fi
-                print_channel_status "飞书 Channel " "$LOG_DIR/feishu.pid"
                 print_channel_status "微信 Channel " "$LOG_DIR/wechat.pid"
             else
                 echo -e "${RED}❌ 服务器未运行${NC}"
@@ -411,7 +394,6 @@ case "${1:-}" in
     channels)
         # 仅补齐已退出或未启动的飞书/微信（不整包重启 Cortex）
         mkdir -p "$LOG_DIR"
-        maybe_start_feishu
         maybe_start_wechat
         ;;
 
@@ -440,7 +422,6 @@ case "${1:-}" in
         load_env
         kill_old_port
         print_banner
-        start_feishu
         start_wechat
         trap cleanup_channels EXIT
         exec uv run python server.py 2>&1 | tee -a "$LOG_DIR/server.log"

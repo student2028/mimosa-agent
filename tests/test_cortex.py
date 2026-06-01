@@ -1225,10 +1225,6 @@ class TestConfig:
             "cortex.skills.build_skills_prompt_section",
             lambda skills: "SKILLS_SECTION",
         )
-        monkeypatch.setattr(
-            "cortex.prompt.context_bridge.build_bridge_context",
-            lambda: "BRIDGE_CONTEXT",
-        )
 
         cfg = CascadeConfig()
         cfg.memory_enabled = True
@@ -1271,10 +1267,6 @@ class TestConfig:
         monkeypatch.setattr(
             "cortex.skills.build_skills_prompt_section",
             lambda skills: "SKILLS_SECTION",
-        )
-        monkeypatch.setattr(
-            "cortex.prompt.context_bridge.build_bridge_context",
-            lambda: "BRIDGE_CONTEXT",
         )
 
         cfg = CascadeConfig()
@@ -2060,101 +2052,6 @@ class TestEngine:
         executor = self._make_executor(responses)
         result = executor.execute("Do something")
         assert result == "All tasks complete!"
-        assert executor.trajectory.termination_reason == TerminationReason.FINISH_TOOL
-
-    def test_build_goal_contract_requires_explicit_submission_contract(self):
-        executor = self._make_executor([])
-
-        contract = executor._build_goal_contract(
-            "请至少成功提交一个 alpha；没提交成功之前不能结束。"
-        )
-
-        assert contract["requires_successful_submission"] is True
-        assert contract["successful_submission_observed"] is False
-
-    def test_build_goal_contract_ignores_negated_submission_requests(self):
-        executor = self._make_executor([])
-
-        contract = executor._build_goal_contract(
-            "不要提交 alpha，先只做回测和质量检查。"
-        )
-
-        assert contract == {}
-
-    def test_negated_submission_request_can_stop_without_submission(self):
-        responses = [
-            CompletionResult(
-                message=ChatMessage.assistant(content="已完成回测和质量检查，暂不提交。"),
-                usage=CompletionUsage(80, 20, 100),
-                finish_reason="stop",
-            )
-        ]
-        executor = self._make_submit_executor(responses)
-
-        result = executor.execute("不要提交 alpha，先只做回测和质量检查。")
-
-        assert result == "已完成回测和质量检查，暂不提交。"
-        assert executor.llm_client._call_count == 1
-        assert executor.trajectory.termination_reason == TerminationReason.NO_TOOL_CALL
-
-    def test_submit_task_keeps_running_after_no_tool_call_until_submission_succeeds(self):
-        submit_tc = ToolCall.create("submit_alpha", {})
-        responses = [
-            CompletionResult(
-                message=ChatMessage.assistant(content="I will continue optimizing the alpha."),
-                usage=CompletionUsage(80, 20, 100),
-                finish_reason="stop",
-            ),
-            CompletionResult(
-                message=ChatMessage.assistant(tool_calls=[submit_tc]),
-                usage=CompletionUsage(100, 30, 130),
-                finish_reason="tool_calls",
-            ),
-            CompletionResult(
-                message=ChatMessage.assistant(content="Submitted one alpha successfully."),
-                usage=CompletionUsage(90, 20, 110),
-                finish_reason="stop",
-            ),
-        ]
-        executor = self._make_submit_executor(responses)
-
-        result = executor.execute(
-            "Use mcp tools to build an alpha, run backtests, check quality, and keep going until at least one alpha is submitted successfully."
-        )
-
-        assert result == "Submitted one alpha successfully."
-        assert executor.llm_client._call_count == 3
-        assert executor.trajectory.termination_reason == TerminationReason.NO_TOOL_CALL
-
-    def test_submit_task_blocks_finish_until_submission_succeeds(self):
-        submit_tc = ToolCall.create("submit_alpha", {})
-        finish_tc = ToolCall.create("finish", {"Message": "Done without submitting."})
-        final_finish_tc = ToolCall.create("finish", {"Message": "Submitted one alpha successfully."})
-        responses = [
-            CompletionResult(
-                message=ChatMessage.assistant(tool_calls=[finish_tc]),
-                usage=CompletionUsage(80, 20, 100),
-                finish_reason="tool_calls",
-            ),
-            CompletionResult(
-                message=ChatMessage.assistant(tool_calls=[submit_tc]),
-                usage=CompletionUsage(100, 30, 130),
-                finish_reason="tool_calls",
-            ),
-            CompletionResult(
-                message=ChatMessage.assistant(tool_calls=[final_finish_tc]),
-                usage=CompletionUsage(90, 20, 110),
-                finish_reason="tool_calls",
-            ),
-        ]
-        executor = self._make_submit_executor(responses)
-
-        result = executor.execute(
-            "Use mcp tools to build an alpha, run backtests, check quality, and keep going until at least one alpha is submitted successfully."
-        )
-
-        assert result == "Submitted one alpha successfully."
-        assert executor.llm_client._call_count == 3
         assert executor.trajectory.termination_reason == TerminationReason.FINISH_TOOL
 
     def test_max_invocations(self):
@@ -3367,52 +3264,6 @@ class TestEngine:
         assert captured["checkpoint_reason"] == TerminationReason.UNSPECIFIED
         assert captured["checkpoint_last_output"] == "resume this turn"
 
-    def test_execute_async_submit_task_keeps_running_after_no_tool_call(self):
-        submit_tc = ToolCall.create("submit_alpha", {})
-        responses = [
-            CompletionResult(
-                message=ChatMessage.assistant(content="I will continue optimizing the alpha."),
-                usage=CompletionUsage(80, 20, 100),
-                finish_reason="stop",
-            ),
-            CompletionResult(
-                message=ChatMessage.assistant(tool_calls=[submit_tc]),
-                usage=CompletionUsage(100, 30, 130),
-                finish_reason="tool_calls",
-            ),
-            CompletionResult(
-                message=ChatMessage.assistant(content="Submitted one alpha successfully."),
-                usage=CompletionUsage(90, 20, 110),
-                finish_reason="stop",
-            ),
-        ]
-
-        config = CascadeConfig()
-        config.checkpoint_enabled = False
-        config.memory_enabled = False
-        registry = ToolRegistry()
-        register_default_tools(registry)
-        registry.register(SubmitAlphaTool())
-        executor = CascadeExecutor(
-            config=config,
-            tool_registry=registry,
-            llm_client=MockLLMClient(responses),
-        )
-
-        result = asyncio.run(
-            executor.execute_async(
-                "Use mcp tools to build an alpha, run backtests, check quality, and keep going until at least one alpha is submitted successfully."
-            )
-        )
-
-        assert result == "Submitted one alpha successfully."
-        assert executor.llm_client._call_count == 3
-        assert executor.trajectory.termination_reason == TerminationReason.NO_TOOL_CALL
-
-
-# ── Feature 2: Full Tool Registration ──
-
-class TestDefaultToolRegistration:
     def test_all_tools_registered(self):
         registry = ToolRegistry()
         register_default_tools(registry)
@@ -3433,7 +3284,6 @@ class TestDefaultToolRegistration:
             "compile", "report_bugs",
             "git_commit", "lint_diff", "view_code_item",
             # IDE (1)
-            "ide_jump_to_line",
             # Testing & Deploy (3)
             "do_testing", "deploy_web_app", "check_deploy_status",
             # Memory (8: 2 core + 6 unified)
@@ -3443,14 +3293,8 @@ class TestDefaultToolRegistration:
             # Utilities (6)
             "read_url_content", "clipboard", "read_notebook",
             "edit_notebook", "create_recipe", "proxy_web_server",
-            # Multi-agent (8)
-            "create_afcp_task", "check_afcp_task",
+            # Multi-agent (3)
             "task_subagent", "get_subagent_result", "parallel_subagents",
-            "team_create", "send_message", "await_message",
-            # Schedule (3)
-            "manage_schedule", "sleep_tool", "schedule_cron",
-            # Work Items (3)
-            "create_work_item", "update_work_item_status", "list_work_items",
             # Notifications (2)
             "notify_user", "notify_wechat",
             # Skills (1)

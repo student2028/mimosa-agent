@@ -173,51 +173,6 @@ class TestWebhookChannel:
         assert ch.send(n) is False
 
 
-class TestFeishuChannel:
-    """Tests for FeishuChannel file-based queue."""
-
-    def test_name(self):
-        from cortex.notify import FeishuChannel
-        ch = FeishuChannel(queue_file="/tmp/test_queue.json")
-        assert ch.name() == "feishu"
-
-    def test_enabled_with_path(self):
-        from cortex.notify import FeishuChannel
-        ch = FeishuChannel(queue_file="/tmp/q.json")
-        assert ch.is_enabled() is True
-
-    def test_disabled_without_path(self):
-        from cortex.notify import FeishuChannel
-        ch = FeishuChannel(queue_file="")
-        assert ch.is_enabled() is False
-
-    def test_send_creates_queue_file(self, tmp_path):
-        from cortex.notify import FeishuChannel
-        q = tmp_path / "queue.json"
-        ch = FeishuChannel(queue_file=str(q))
-        n = Notification(title="Test", body="Hello")
-        assert ch.send(n) is True
-        assert q.exists()
-        data = json.loads(q.read_text())
-        assert len(data) == 1
-        assert data[0]["title"] == "Test"
-
-    def test_send_appends_to_queue(self, tmp_path):
-        from cortex.notify import FeishuChannel
-        q = tmp_path / "queue.json"
-        ch = FeishuChannel(queue_file=str(q))
-        ch.send(Notification(title="A", body="1"))
-        ch.send(Notification(title="B", body="2"))
-        data = json.loads(q.read_text())
-        assert len(data) == 2
-
-    def test_send_disabled(self):
-        from cortex.notify import FeishuChannel
-        ch = FeishuChannel(queue_file="")
-        n = Notification(title="T", body="B")
-        assert ch.send(n) is False
-
-
 class TestWeChatChannel:
     """Tests for WeChatChannel file-based queue."""
 

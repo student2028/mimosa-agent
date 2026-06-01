@@ -21,10 +21,6 @@ def _run_helper(command: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_feishu_env_example_exists() -> None:
-    example = REPO_ROOT / "feishu" / ".env.example"
-    assert example.is_file()
-    assert "CORTEX_API_BASE=http://127.0.0.1:8000" in example.read_text("utf-8")
 
 
 def test_channel_env_bootstrap_copies_example(tmp_path: Path) -> None:
@@ -46,7 +42,7 @@ def test_channel_env_bootstrap_copies_example(tmp_path: Path) -> None:
 def test_channel_env_bootstrap_writes_default_when_example_missing(
     tmp_path: Path,
 ) -> None:
-    channel_dir = tmp_path / "feishu"
+    channel_dir = tmp_path / "wechat_test"
     channel_dir.mkdir()
 
     result = _run_helper(f'ensure_channel_env "{channel_dir}"')

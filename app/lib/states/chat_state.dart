@@ -702,7 +702,7 @@ class ChatState extends ChangeNotifier with WidgetsBindingObserver {
     if (chatHistory.isNotEmpty) {
       currentChatId = chatHistory.first.id;
     }
-    await Future.wait([fetchModels(), fetchFeishuChats(), fetchTools()]);
+    await Future.wait([fetchModels(), fetchTools()]);
 
     // Fetch default workdir on boot
     try {
@@ -721,14 +721,7 @@ class ChatState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> fetchFeishuChats() async {
-    final result = await _api.fetchFeishuChats();
-    if (result['ok'] == true) {
-      feishuChats = result['data'] ?? [];
-    }
-    notifyListeners();
-  }
-
+  
   Future<void> fetchModels() async {
     availableModels = await _api.fetchModels();
     if (availableModels.isNotEmpty && selectedModel.isEmpty) {

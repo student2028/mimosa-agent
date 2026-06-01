@@ -30,7 +30,6 @@ dependencies = [
 
 [project.scripts]
 cortex = "server:app"
-cortex-acp = "cortex.acp.main:main"
 mimosa = "main:main"
 
 [project.optional-dependencies]

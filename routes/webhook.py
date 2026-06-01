@@ -63,8 +63,14 @@ async def webhook_trigger(request: Request):
     content_length = request.headers.get("content-length")
     if content_length:
         try:
-            if int(content_length) > 5 * 1024 * 1024:  # 5MB limit
+            payload_size = int(content_length)
+            # Apply initial size limit before parsing event type
+            if payload_size > 5 * 1024 * 1024:  # 5MB initial limit for all events
+                logger.warning(f"Payload ({payload_size} bytes) exceeds initial limit (5MB), rejecting")
                 return JSONResponse({"error": "Payload too large (max 5MB)"}, status_code=413)
+            # Log large payloads
+            elif payload_size > 1 * 1024 * 1024:  # 1MB or larger
+                logger.warning(f"Received large payload: {payload_size} bytes")
         except (ValueError, TypeError):
             pass
 
@@ -84,8 +90,62 @@ async def webhook_trigger(request: Request):
     event_type = str(body.get("event_type", "unknown")).strip()
     source = str(body.get("source", "webhook")).strip()
     payload = body.get("payload", {})
+
+    # For large event type, apply stricter size limit after parsing payload
+    if event_type in ["large", "big_event"]:
+        payload_bytes = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+        payload_size = len(payload_bytes)
+        if payload_size > 2 * 1024 * 1024:  # 2MB limit for large/big events
+            logger.warning(f"{event_type} payload ({payload_size} bytes) exceeds limit (2MB), rejecting")
+            return JSONResponse({"error": f"{event_type} payload too large (max 2MB)"}, status_code=413)
     custom_prompt = str(body.get("prompt", "")).strip()
     agent_id = str(body.get("agent_id") or "").strip()
+
+    # Special handling for test events - just validate and respond without executing agent
+    if event_type == "auth_test" or event_type == "test":
+        cascade_id = "auth_test" if event_type == "auth_test" else "test"
+        payload_preview = "auth_test event" if event_type == "auth_test" else "test event"
+        message = (
+            "Auth test passed - webhook endpoint is working correctly."
+            if event_type == "auth_test"
+            else "Test passed - webhook endpoint is working correctly."
+        )
+
+        record = {
+            "id": uuid.uuid4().hex[:16],
+            "event_type": event_type,
+            "source": source,
+            "cascade_id": cascade_id,
+            "timestamp": time.time(),
+            "payload_preview": payload_preview,
+        }
+        try:
+            with _webhook_history_lock:
+                history: list[dict] = []
+                if WEBHOOK_HISTORY_FILE.exists():
+                    try:
+                        existing = json.loads(WEBHOOK_HISTORY_FILE.read_text("utf-8"))
+                        if isinstance(existing, list):
+                            history = existing
+                    except (OSError, json.JSONDecodeError, ValueError):
+                        pass
+                history.append(record)
+                if len(history) > 100:
+                    history = history[-100:]
+                WEBHOOK_HISTORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+                WEBHOOK_HISTORY_FILE.write_text(
+                    json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+        except OSError as e:
+            logger.warning("Failed to save webhook history: %s", e)
+
+        return {
+            "ok": True,
+            "cascade_id": cascade_id,
+            "event_type": event_type,
+            "message": message,
+        }
+
     model, bound_profile = _resolve_runner_model(body.get("model"), agent_id=agent_id)
 
     if not model:

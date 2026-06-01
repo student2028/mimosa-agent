@@ -72,7 +72,6 @@ async def create_schedule(request: Request):
         interval_s=interval_s,
         run_at=run_at,
         enabled=body.get("enabled", True),
-        notify_feishu=body.get("notify_feishu", body.get("notifyFeishu", False)),
         source=str(body.get("source", "manual") or "manual"),
         category=str(body.get("category", "") or ""),
         metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
@@ -123,8 +122,6 @@ async def update_schedule(schedule_id: str, request: Request):
             return JSONResponse({"error": f"Invalid cron expression: {e}"}, status_code=400)
     if "enabled" in body:
         existing.enabled = body["enabled"]
-    if "notify_feishu" in body or "notifyFeishu" in body:
-        existing.notify_feishu = body.get("notify_feishu", body.get("notifyFeishu", existing.notify_feishu))
     if "source" in body:
         existing.source = str(body.get("source") or existing.source)
     if "category" in body:
