@@ -9,10 +9,9 @@ import subprocess
 from typing import Any
 
 from cortex.tools.base import ExecutionContext, StepResult, StepType, Tool
+from cortex.tools.grep_helpers import run_grep
 
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 3. Find All References
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
 class FindAllReferencesTool(Tool):
     """Find all references to a symbol in the workspace."""
 
@@ -45,13 +44,7 @@ class FindAllReferencesTool(Tool):
             return StepResult.error_result("Symbol is required", StepType.FIND_ALL_REFERENCES)
 
         try:
-            cmd = [
-                "grep", "-rn", "--include=*.py", "--include=*.js", "--include=*.ts",
-                "--include=*.go", "--include=*.rs", "--include=*.java", "--include=*.c",
-                "--include=*.cpp", "--include=*.h", "--include=*.jsx", "--include=*.tsx",
-                "-w", symbol, search_path,
-            ]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            result = run_grep(symbol, search_path, word_match=True, timeout=15)
             output = result.stdout.strip()
 
             if not output:

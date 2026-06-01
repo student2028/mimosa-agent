@@ -285,7 +285,9 @@ async def _start_phase6_signal_server() -> tuple[asyncio.AbstractServer, int] | 
 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
+    from cortex.core.scheduler import scheduler_loop
     cleanup_task = asyncio.create_task(_session_cleanup_loop())
+    scheduler_task = asyncio.create_task(scheduler_loop())
 
     try:
         asyncio.create_task(
@@ -342,6 +344,7 @@ async def lifespan(app: FastAPI):
             except (OSError, asyncio.CancelledError) as e:
                 logger.debug("Bridge WebSocket shutdown: %s", e)
         cleanup_task.cancel()
+        scheduler_task.cancel()
         try:
             await _mcp_manager.disconnect_all_async()
         except (Exception, BaseException) as e:

@@ -12,7 +12,6 @@ from cortex.tools.extra.deploy import (
     DeployWebAppTool,
     ProxyWebServerTool,
 )
-from cortex.tools.extra.outline import ViewContentChunkTool, ViewFileOutlineTool
 from cortex.tools.extra.skills_notify import (
     CreateSkillTool,
     NotifyUserTool,
@@ -26,6 +25,7 @@ from cortex.tools.extra.workspace import (
     ReadNotebookTool,
     RelatedFilesTool,
 )
+from cortex.tools.file_tools import ViewContentChunkTool, ViewFileOutlineTool
 
 __all__ = [
     "CheckDeployStatusTool",
@@ -47,4 +47,25 @@ __all__ = [
     "SuggestedResponsesTool",
     "ViewContentChunkTool",
     "ViewFileOutlineTool",
+    "TOOLS",
+]
+
+TOOLS = [
+    FindAllReferencesTool(),
+    RelatedFilesTool(),
+    ClipboardTool(),
+    DoTestingTool(),
+    ReadNotebookTool(),
+    EditNotebookTool(),
+    DeployWebAppTool(),
+    CheckDeployStatusTool(),
+    ProxyWebServerTool(),
+    DeepThinkTool(),
+    InformTool(),
+    SuggestedResponsesTool(),
+    CreateRecipeTool(),
+    ReportBugsTool(),
+    CreateSkillTool(),
+    NotifyUserTool(),
+    NotifyWeChatTool(),
 ]

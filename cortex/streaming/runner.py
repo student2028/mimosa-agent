@@ -99,6 +99,7 @@ class StreamingAgentRunner:
         self._task: asyncio.Task | None = None
         self._images: list[dict] | None = None  # multimodal images for current turn
         self._has_user_visible_output = False
+        self._is_running = False
 
     def _emit(self, etype: str, edata) -> None:
         """Push event to async queue (thread-safe) and session buffer."""
@@ -125,8 +126,20 @@ class StreamingAgentRunner:
                     raise
                 logger.warning("StreamingAgentRunner event listener failed: %s", e)
 
-    async def run_and_stream(self, msg: str, images: list[dict] | None = None):
+    async def run_and_stream(self, msg: str, images: list[dict] | None = None) -> AsyncGenerator[str, None]:
         """Start the async engine task and yield SSE events."""
+        if self._is_running:
+            raise RuntimeError("Agent is already running a turn.")
+
+        try:
+            from cortex.state.db import get_db
+            deleted = get_db().delete_schedules_on_wakeup(self.cascade_id)
+            if deleted > 0:
+                logger.info("Cleared %d cancel_on_wakeup watchdog timers for session %s", deleted, self.cascade_id[:8])
+        except Exception as e:
+            logger.warning("Failed to clear cancel_on_wakeup schedules: %s", e)
+
+        self._is_running = True
         self._images = images
         self._done = False
         self._has_user_visible_output = False
@@ -169,6 +182,7 @@ class StreamingAgentRunner:
                 self.cascade_id[:8], task_status, self._done,
             )
         finally:
+            self._is_running = False
             if self._task:
                 if self._done or self._task.done():
                     with contextlib.suppress(asyncio.CancelledError):
@@ -181,9 +195,14 @@ class StreamingAgentRunner:
         disconnect handling in ``run_and_stream`` does not interfere with
         completion/cancellation semantics.
         """
-        self._images = images
-        self._done = False
-        self._has_user_visible_output = False
+        try:
+            from cortex.state.db import get_db
+            deleted = get_db().delete_schedules_on_wakeup(self.cascade_id)
+            if deleted > 0:
+                logger.info("Cleared %d cancel_on_wakeup watchdog timers for session %s", deleted, self.cascade_id[:8])
+        except Exception as e:
+            logger.warning("Failed to clear cancel_on_wakeup schedules: %s", e)
+
         self._task = asyncio.create_task(self._run(msg))
         try:
             await self._task

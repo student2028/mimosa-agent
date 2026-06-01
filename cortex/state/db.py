@@ -26,7 +26,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-_SCHEMA_VERSION = 3
+_SCHEMA_VERSION = 6
 
 _SCHEMA_SQL = """
 -- Schema versioning
@@ -84,6 +84,25 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_chat_messages_chat_seq
     ON chat_messages(chat_id, seq);
+
+-- Schedules (background tasks for agents)
+CREATE TABLE IF NOT EXISTS schedules (
+    id            TEXT PRIMARY KEY,
+    cascade_id    TEXT NOT NULL,
+    agent_id      TEXT NOT NULL,
+    prompt        TEXT NOT NULL,
+    cron_expr     TEXT,
+    max_iterations INTEGER,
+    iterations    INTEGER NOT NULL DEFAULT 0,
+    next_run      REAL NOT NULL,
+    created_at    REAL NOT NULL,
+    cancel_on_wakeup INTEGER NOT NULL DEFAULT 0,
+    enabled         INTEGER NOT NULL DEFAULT 1,
+    title           TEXT NOT NULL DEFAULT '',
+    metadata_json   TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_schedules_next_run
+    ON schedules(next_run ASC);
 """
 
 
@@ -176,17 +195,60 @@ class CortexDB:
 
     def _migrate_schema(self, conn: sqlite3.Connection, current_version: int) -> None:
         """Apply additive migrations for older databases."""
-        if current_version >= 3:
-            return
+        if current_version < 3:
+            session_cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(sessions)").fetchall()
+            }
+            if "execution_context" not in session_cols:
+                conn.execute(
+                    "ALTER TABLE sessions ADD COLUMN execution_context TEXT NOT NULL DEFAULT '{}'"
+                )
 
-        session_cols = {
-            row["name"]
-            for row in conn.execute("PRAGMA table_info(sessions)").fetchall()
-        }
-        if "execution_context" not in session_cols:
-            conn.execute(
-                "ALTER TABLE sessions ADD COLUMN execution_context TEXT NOT NULL DEFAULT '{}'"
-            )
+        if current_version < 4:
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS schedules (
+                id            TEXT PRIMARY KEY,
+                cascade_id    TEXT NOT NULL,
+                agent_id      TEXT NOT NULL,
+                prompt        TEXT NOT NULL,
+                cron_expr     TEXT,
+                max_iterations INTEGER,
+                iterations    INTEGER NOT NULL DEFAULT 0,
+                next_run      REAL NOT NULL,
+                created_at    REAL NOT NULL,
+                cancel_on_wakeup INTEGER NOT NULL DEFAULT 0
+            );
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_schedules_next_run ON schedules(next_run ASC);")
+
+        if current_version < 5:
+            schedule_cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(schedules)").fetchall()
+            }
+            if "cancel_on_wakeup" not in schedule_cols:
+                conn.execute(
+                    "ALTER TABLE schedules ADD COLUMN cancel_on_wakeup INTEGER NOT NULL DEFAULT 0"
+                )
+
+        if current_version < 6:
+            schedule_cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(schedules)").fetchall()
+            }
+            if "enabled" not in schedule_cols:
+                conn.execute(
+                    "ALTER TABLE schedules ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1"
+                )
+            if "title" not in schedule_cols:
+                conn.execute(
+                    "ALTER TABLE schedules ADD COLUMN title TEXT NOT NULL DEFAULT ''"
+                )
+            if "metadata_json" not in schedule_cols:
+                conn.execute(
+                    "ALTER TABLE schedules ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
+                )
 
     def _get_conn(self) -> sqlite3.Connection:
         """Get or create the SQLite connection (thread-safe, reentrant)."""
@@ -446,6 +508,105 @@ class CortexDB:
                 )
             conn.commit()
 
+
+    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    # Schedules (Cron / Timers)
+    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    def add_schedule(self, schedule: dict[str, Any]) -> None:
+        """Insert or update a schedule."""
+        with self._lock:
+            self._get_conn().execute(
+                """INSERT INTO schedules
+                   (id, cascade_id, agent_id, prompt, cron_expr, max_iterations, iterations,
+                    next_run, created_at, cancel_on_wakeup, enabled, title, metadata_json)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(id) DO UPDATE SET
+                       cascade_id = excluded.cascade_id,
+                       agent_id = excluded.agent_id,
+                       prompt = excluded.prompt,
+                       cron_expr = excluded.cron_expr,
+                       max_iterations = excluded.max_iterations,
+                       iterations = excluded.iterations,
+                       next_run = excluded.next_run,
+                       cancel_on_wakeup = excluded.cancel_on_wakeup,
+                       enabled = excluded.enabled,
+                       title = excluded.title,
+                       metadata_json = excluded.metadata_json
+                """,
+                (
+                    schedule.get("id", ""),
+                    schedule.get("cascade_id", ""),
+                    schedule.get("agent_id", ""),
+                    schedule.get("prompt", ""),
+                    schedule.get("cron_expr"),
+                    schedule.get("max_iterations"),
+                    schedule.get("iterations", 0),
+                    schedule.get("next_run", 0.0),
+                    schedule.get("created_at", 0.0),
+                    1 if schedule.get("cancel_on_wakeup") else 0,
+                    1 if schedule.get("enabled", True) else 0,
+                    schedule.get("title", ""),
+                    schedule.get("metadata_json", "{}"),
+                ),
+            )
+            self._get_conn().commit()
+
+    def get_schedule(self, schedule_id: str) -> dict[str, Any] | None:
+        """Load a single schedule by id."""
+        row = self._get_conn().execute(
+            "SELECT * FROM schedules WHERE id = ?", (schedule_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def get_due_schedules(self, now: float) -> list[dict[str, Any]]:
+        """Get enabled schedules that are due to run."""
+        rows = self._get_conn().execute(
+            "SELECT * FROM schedules WHERE enabled = 1 AND next_run <= ? ORDER BY next_run ASC",
+            (now,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def update_schedule_next_run(self, schedule_id: str, next_run: float, iterations: int) -> None:
+        """Update next_run and increment iterations."""
+        with self._lock:
+            self._get_conn().execute(
+                "UPDATE schedules SET next_run = ?, iterations = ? WHERE id = ?",
+                (next_run, iterations, schedule_id),
+            )
+            self._get_conn().commit()
+
+    def delete_schedule(self, schedule_id: str) -> bool:
+        """Delete a schedule. Returns True if deleted."""
+        with self._lock:
+            cursor = self._get_conn().execute(
+                "DELETE FROM schedules WHERE id = ?", (schedule_id,)
+            )
+            self._get_conn().commit()
+            return cursor.rowcount > 0
+
+    def delete_schedules_on_wakeup(self, cascade_id: str) -> int:
+        """Delete all schedules marked with cancel_on_wakeup for a given cascade_id."""
+        with self._lock:
+            cursor = self._get_conn().execute(
+                "DELETE FROM schedules WHERE cascade_id = ? AND cancel_on_wakeup = 1",
+                (cascade_id,)
+            )
+            self._get_conn().commit()
+            return cursor.rowcount
+
+    def list_schedules(self, cascade_id: str | None = None) -> list[dict[str, Any]]:
+        """List schedules, optionally filtered by cascade_id."""
+        if cascade_id:
+            rows = self._get_conn().execute(
+                "SELECT * FROM schedules WHERE cascade_id = ? ORDER BY next_run ASC",
+                (cascade_id,),
+            ).fetchall()
+        else:
+            rows = self._get_conn().execute(
+                "SELECT * FROM schedules ORDER BY next_run ASC"
+            ).fetchall()
+        return [dict(r) for r in rows]
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 # Module-level singleton

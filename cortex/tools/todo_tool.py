@@ -170,3 +170,6 @@ class TodoWriteTool(Tool):
             step_type=StepType.TODO_WRITE,
             metadata={"todo_list": todos},
         )
+
+
+TOOLS = [TodoWriteTool()]

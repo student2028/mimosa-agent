@@ -490,8 +490,7 @@ class TestAuthEndpointIntegration:
 
     def test_schedules_with_auth(self, client):
         r = client.get("/v1/schedules")
-        # 200 if scheduler running, 503 if not — both are valid auth-wise
-        assert r.status_code in (200, 503)
+        assert r.status_code == 200
 
     def test_cascade_list_with_auth(self, client):
         r = client.get("/v1/cascade/list")

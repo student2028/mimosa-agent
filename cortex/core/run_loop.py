@@ -50,17 +50,7 @@ class LoopState:
     consecutive_finish_nudges: int = 0
 
 
-def _cancel_exit(executor: CascadeExecutor, last_text_response: str) -> str | None:
-    if not executor._canceled:
-        return None
-    if executor._cancel_superseded:
-        executor._trajectory.termination_reason = TerminationReason.SUPERSEDED
-        return last_text_response or "Interrupted by a new message."
-    executor._trajectory.termination_reason = TerminationReason.USER_CANCELED
-    return last_text_response or "Canceled by user."
-
-
-def _handle_cancelled_error(executor: CascadeExecutor, last_text_response: str) -> str | None:
+def _cancel_exit_message(executor: CascadeExecutor, last_text_response: str) -> str | None:
     if not executor._canceled:
         return None
     if executor._cancel_superseded:
@@ -530,7 +520,7 @@ def run_loop(executor: CascadeExecutor, user_input: str, active_files: list[str]
     invocation_count = 0
 
     while invocation_count < executor.config.max_invocations:
-        if (exit_msg := _cancel_exit(executor, state.last_text_response)) is not None:
+        if (exit_msg := _cancel_exit_message(executor, state.last_text_response)) is not None:
             return exit_msg
 
         invocation_count += 1
@@ -545,7 +535,7 @@ def run_loop(executor: CascadeExecutor, user_input: str, active_files: list[str]
         try:
             completion = executor._call_llm(messages, tools)
         except asyncio.CancelledError:
-            if (exit_msg := _handle_cancelled_error(executor, state.last_text_response)) is not None:
+            if (exit_msg := _cancel_exit_message(executor, state.last_text_response)) is not None:
                 return exit_msg
             raise
 
@@ -576,7 +566,7 @@ async def run_loop_async(
     invocation_count = 0
 
     while invocation_count < executor.config.max_invocations:
-        if (exit_msg := _cancel_exit(executor, state.last_text_response)) is not None:
+        if (exit_msg := _cancel_exit_message(executor, state.last_text_response)) is not None:
             return exit_msg
 
         invocation_count += 1
@@ -591,7 +581,7 @@ async def run_loop_async(
         try:
             completion = await executor._call_llm_async(messages, tools)
         except asyncio.CancelledError:
-            if (exit_msg := _handle_cancelled_error(executor, state.last_text_response)) is not None:
+            if (exit_msg := _cancel_exit_message(executor, state.last_text_response)) is not None:
                 return exit_msg
             raise
 

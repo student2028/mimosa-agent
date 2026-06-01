@@ -77,6 +77,15 @@ def _build_core_static_prompt() -> str:
             ],
         ),
         _section(
+            "Background Tasks & Scheduling",
+            [
+                "- When running long terminal commands (e.g., builds), they will be sent to the background.",
+                "- Do NOT poll `command_status` in a tight loop. Instead, use the `schedule_cron` tool to set a Watchdog Timer (`CancelOnWakeup=True`).",
+                "- After setting the timer, finish your turn. The system will automatically wake you up when the background task finishes or the timer expires.",
+                "- If the timer expires before the task completes, investigate the stuck task and either wait longer or terminate it.",
+            ],
+        ),
+        _section(
             "Safety",
             [
                 "- Ask before destructive, irreversible, or externally visible actions.",

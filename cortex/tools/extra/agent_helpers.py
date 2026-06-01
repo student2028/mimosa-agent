@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 from typing import Any
 
 from cortex.tools.base import ExecutionContext, StepResult, StepType, Tool
+from cortex.tools.lint_helpers import bug_report_commands, detect_language, run_commands
 
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 11. Deep Think
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
 class DeepThinkTool(Tool):
     """Internal reflection / deep thinking tool."""
 
@@ -199,42 +197,20 @@ class ReportBugsTool(Tool):
 
     def execute(self, arguments: dict[str, Any], context: ExecutionContext) -> StepResult:
         filepath = arguments.get("FilePath", "")
-        lang = arguments.get("Language", "").lower()
+        lang_hint = arguments.get("Language", "")
 
         if not filepath:
             return StepResult.error_result("FilePath is required", StepType.REPORT_BUGS)
 
-        # Auto-detect language
-        if not lang:
-            ext = os.path.splitext(filepath)[1].lower()
-            lang = {".py": "python", ".js": "javascript", ".ts": "typescript", ".go": "go"}.get(ext, "python")
-
-        cmds_to_try = []
-        if lang == "python":
-            cmds_to_try = [
-                ["python3", "-m", "pyflakes", filepath],
-                ["python3", "-m", "py_compile", filepath],
-            ]
-        elif lang in ("javascript", "typescript"):
-            cmds_to_try = [["npx", "eslint", filepath]]
-        elif lang == "go":
-            cmds_to_try = [["go", "vet", filepath]]
-
-        results = []
-        for cmd in cmds_to_try:
-            try:
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-                output = (result.stdout + result.stderr).strip()
-                if output:
-                    results.append(f"[{' '.join(cmd[:2])}]:\n{output}")
-                elif result.returncode == 0:
-                    results.append(f"[{' '.join(cmd[:2])}]: ✅ No issues found")
-            except FileNotFoundError:
-                results.append(f"[{cmd[0]}]: Not installed")
-            except (OSError, subprocess.SubprocessError) as e:
-                results.append(f"[{cmd[0]}]: Error: {e}")
+        lang = detect_language(filepath, lang_hint)
+        cmds = bug_report_commands(lang, filepath)
+        results = run_commands(cmds)
 
         return StepResult(
-            output=f"Bug report for {filepath}:\n\n" + "\n\n".join(results) if results else "No linters available",
+            output=(
+                f"Bug report for {filepath}:\n\n" + "\n\n".join(results)
+                if results
+                else "No linters available"
+            ),
             step_type=StepType.REPORT_BUGS,
         )

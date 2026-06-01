@@ -16,125 +16,37 @@ logger = logging.getLogger(__name__)
 
 def register_default_tools(registry: ToolRegistry) -> None:
     """Register the default single-agent tool bundle."""
-    from cortex.tools.agent_tools import (
-        AskUserQuestionTool,
-        CoreMemoryAppendTool,
-        CoreMemoryReplaceTool,
-        FinishTool,
-        UpdatePlanTool,
-    )
-    from cortex.tools.advanced_tools import (
-        CompileTool,
-        GitCommitTool,
-        LintDiffTool,
-        ReadTerminalTool,
-        ReadUrlContentTool,
-        SearchWebTool,
-        ViewCodeItemTool,
-    )
-    from cortex.tools.extra_tools import (
-        CheckDeployStatusTool,
-        ClipboardTool,
-        CreateRecipeTool,
-        CreateSkillTool,
-        DeepThinkTool,
-        DeployWebAppTool,
-        DoTestingTool,
-        EditNotebookTool,
-        FindAllReferencesTool,
-        InformTool,
-        NotifyUserTool,
-        NotifyWeChatTool,
-        ProxyWebServerTool,
-        ReadNotebookTool,
-        RelatedFilesTool,
-        ReportBugsTool,
-        SuggestedResponsesTool,
-        ViewContentChunkTool,
-        ViewFileOutlineTool,
-    )
-    from cortex.tools.command_tools import (
-        CommandStatusTool,
-        RunCommandTool,
-        SendCommandInputTool,
-    )
-    from cortex.tools.file_tools import (
-        FindTool,
-        ListDirectoryTool,
-        ReplaceFileContentTool,
-        ViewFileTool,
-        WriteToFileTool,
-    )
-    from cortex.tools.memory_tools import (
-        MemoryDeleteTool,
-        MemoryGetTool,
-        MemoryImportTool,
-        MemoryListTool,
-        MemorySaveTool,
-        MemorySearchTool,
-    )
-    from cortex.tools.search_tools import GrepSearchTool
-    from cortex.tools.subagent import (
-        GetSubagentResultTool,
-        ParallelSubagentTool,
-        TaskSubagentTool,
-    )
-    from cortex.tools.todo_tool import TodoWriteTool
+    from cortex.tools.agent_tools import TOOLS as AGENT_TOOLS
+    from cortex.tools.command_tools import TOOLS as COMMAND_TOOLS
+    from cortex.tools.dev_tools import TOOLS as DEV_TOOLS
+    from cortex.tools.extra import TOOLS as EXTRA_TOOLS
+    from cortex.tools.file_tools import TOOLS as FILE_TOOLS
+    from cortex.tools.memory_tools import TOOLS as MEMORY_TOOLS
+    from cortex.tools.schedule_tools import TOOLS as SCHEDULE_TOOLS
+    from cortex.tools.search_tools import TOOLS as SEARCH_TOOLS
+    from cortex.tools.subagent import TOOLS as SUBAGENT_TOOLS
+    from cortex.tools.terminal_tools import TOOLS as TERMINAL_TOOLS
+    from cortex.tools.todo_tool import TOOLS as TODO_TOOLS
+    from cortex.tools.web_tools import TOOLS as WEB_TOOLS
 
-    tools = [
-        ViewFileTool(),
-        WriteToFileTool(),
-        ListDirectoryTool(),
-        FindTool(),
-        ReplaceFileContentTool(),
-        ViewFileOutlineTool(),
-        ViewContentChunkTool(),
-        RelatedFilesTool(),
-        GrepSearchTool(),
-        SearchWebTool(),
-        ReadUrlContentTool(),
-        FindAllReferencesTool(),
-        RunCommandTool(),
-        CommandStatusTool(),
-        SendCommandInputTool(),
-        ReadTerminalTool(),
-        AskUserQuestionTool(),
-        FinishTool(),
-        UpdatePlanTool(),
-        TodoWriteTool(),
-        DeepThinkTool(),
-        InformTool(),
-        SuggestedResponsesTool(),
-        ViewCodeItemTool(),
-        CompileTool(),
-        ReportBugsTool(),
-        GitCommitTool(),
-        LintDiffTool(),
-        DoTestingTool(),
-        DeployWebAppTool(),
-        CheckDeployStatusTool(),
-        CoreMemoryAppendTool(),
-        CoreMemoryReplaceTool(),
-        MemorySaveTool(),
-        MemorySearchTool(),
-        MemoryGetTool(),
-        MemoryListTool(),
-        MemoryDeleteTool(),
-        MemoryImportTool(),
-        ClipboardTool(),
-        ReadNotebookTool(),
-        EditNotebookTool(),
-        CreateRecipeTool(),
-        ProxyWebServerTool(),
-        TaskSubagentTool(),
-        GetSubagentResultTool(),
-        ParallelSubagentTool(),
-        CreateSkillTool(),
-        NotifyUserTool(),
-        NotifyWeChatTool(),
-    ]
+    bundles = (
+        FILE_TOOLS,
+        SEARCH_TOOLS,
+        WEB_TOOLS,
+        EXTRA_TOOLS,
+        COMMAND_TOOLS,
+        TERMINAL_TOOLS,
+        AGENT_TOOLS,
+        TODO_TOOLS,
+        DEV_TOOLS,
+        MEMORY_TOOLS,
+        SUBAGENT_TOOLS,
+        SCHEDULE_TOOLS,
+    )
 
-    for tool in tools:
+    count = 0
+    for tool in (t for bundle in bundles for t in bundle):
         registry.register(tool)
+        count += 1
 
-    logger.info("Registered %d default tools", len(tools))
+    logger.info("Registered %d default tools", count)

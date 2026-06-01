@@ -15,8 +15,9 @@ This database holds:
 - **Sessions** — cascade IDs, agent bindings, execution context, titles
 - **Chats** — web UI chat metadata and message history
 - **Notifications** — outbound notification queue entries
+- **Schedules** — cron timers and one-shot agent wakeups (`schedules` table)
 
-`SessionManager` and chat REST routes both use the same `CortexDB` instance injected at bootstrap (`host/app_state.bootstrap_mimosa_state`).
+`SessionManager`, chat REST routes, and `/v1/schedules` all use the same `CortexDB` instance injected at bootstrap (`host/app_state.bootstrap_mimosa_state`).
 
 ## Checkpoint JSON (trajectories only)
 

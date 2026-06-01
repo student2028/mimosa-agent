@@ -63,7 +63,7 @@ cat .cortex/auth_token
 Mimosa is designed to be a **pure, lightweight, and highly cohesive** single-agent framework.
 In our recent architectural cleanup, we intentionally removed complex vertical features to keep the core engine minimalist and robust:
 - ❌ **Removed Multi-Agent Collaboration (Swarm/Arena)**: Focused on deep reasoning and tool use for a single agent, avoiding the complexity of multi-model state machines.
-- ❌ **Removed Built-in Scheduler (Cron)**: No longer ships with a background cron system. We recommend using system-level crontab or external schedulers.
+- ✅ **Built-in Scheduler (Cron)**: Background `scheduler_loop` in `server.py` plus `schedule_cron` / `manage_schedule` tools and `/v1/schedules` REST for the WebUI.
 - ❌ **Removed Desktop Automation (Computer Use)**: Focused on Web and terminal interactions, removing OS-specific mouse/keyboard control bindings.
 - ❌ **Removed Quant-Specific Workflows (WorldQuant)**: Stripped out domain-specific rigid validation logic (like Submission Contracts), returning to a general-purpose prompt-driven architecture.
 

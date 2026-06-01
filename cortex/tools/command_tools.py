@@ -13,10 +13,13 @@ import subprocess
 import threading
 import time
 import uuid
+import logging
 from typing import Any
 
 from cortex.tools.base import ExecutionContext, StepResult, StepType, Tool
 from cortex.tools.bash_guard import audit_bash_command
+
+logger = logging.getLogger(__name__)
 
 
 # ── Pre-configured Python sandbox (UV venv) ──
@@ -294,6 +297,45 @@ class _AsyncBackgroundCommand:
             pass
 
 
+def _spawn_background_watcher(
+    context: ExecutionContext,
+    cmd_id: str,
+    waiter_coro
+) -> None:
+    """Spawn an async task to watch for command completion and wake up the agent."""
+    session = context.metadata.get("cascade_session")
+    if not session:
+        return
+        
+    cascade_id = session.cascade_id
+    agent_id = session.agent_id
+    
+    async def _watcher():
+        try:
+            exit_code = await waiter_coro()
+            from cortex.core.scheduler import trigger_headless_agent_run
+            from host.app_state import get_mimosa_state
+            
+            agent_prompt = f"[Background Task {cmd_id} Completed]\nExit Code: {exit_code}\nUse command_status to view the full output."
+            system_prompt_append = "You are awakened by a background task completion."
+            
+            await trigger_headless_agent_run(
+                cascade_id=cascade_id,
+                agent_id=agent_id,
+                prompt=agent_prompt,
+                system_prompt_append=system_prompt_append,
+                resolve_state=get_mimosa_state,
+            )
+        except Exception as e:
+            logger.error(f"Failed to notify agent of background task completion: {e}")
+
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(_watcher())
+    except RuntimeError:
+        pass
+
+
 class RunCommandTool(Tool):
     """
     Run a shell command.
@@ -481,6 +523,15 @@ class RunCommandTool(Tool):
                     "start_time": terminal.bg_start_time,
                     "status": "running",
                 }
+                
+                async def _wait_term():
+                    while True:
+                        code, _, _ = await terminal.check_status_async(max_chars=1)
+                        if code is not None:
+                            return code
+                        await asyncio.sleep(2)
+                _spawn_background_watcher(context, cmd_id, _wait_term)
+                
                 return StepResult(
                     output=(
                         f"Command timed out after {timeout}s, running in background.\n"
@@ -569,6 +620,12 @@ class RunCommandTool(Tool):
                 "pid": proc.pid,
             }
             await asyncio.sleep(0)
+            
+            async def _wait_proc():
+                await proc.wait()
+                return proc.returncode
+            _spawn_background_watcher(context, cmd_id, _wait_proc)
+            
             early_output = bg_cmd.get_output(max_chars=2000)
             return StepResult(
                 output=(
@@ -883,3 +940,9 @@ class CommandStatusTool(Tool):
 
         return await asyncio.to_thread(self.execute, arguments, context)
 
+
+TOOLS = [
+    RunCommandTool(),
+    SendCommandInputTool(),
+    CommandStatusTool(),
+]

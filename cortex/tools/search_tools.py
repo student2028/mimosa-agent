@@ -15,6 +15,7 @@ import subprocess
 from typing import Any
 
 from cortex.tools.base import ExecutionContext, StepResult, StepType, Tool
+from cortex.tools.grep_helpers import run_grep
 
 
 class GrepSearchTool(Tool):
@@ -293,3 +294,102 @@ class GrepSearchTool(Tool):
             step_type=StepType.GREP_SEARCH,
             metadata={"count": len(matches)},
         )
+
+
+class ViewCodeItemTool(Tool):
+    """
+    View a specific code item (function, class, symbol).
+
+    Implements the core component.
+    Uses grep + contextual extraction as fallback for AST.
+    """
+
+    def tool_name(self) -> str:
+        return "view_code_item"
+
+    def tool_description(self) -> str:
+        return (
+            "View the source code of a specific code item such as a function, class, "
+            "or method by its name. Searches the workspace for the definition."
+        )
+
+    def tool_parameters(self) -> dict:
+        return {
+            "type": "object",
+            "properties": {
+                "Name": {
+                    "type": "string",
+                    "description": "Name of the code item (function, class, etc.)",
+                },
+                "FilePath": {
+                    "type": "string",
+                    "description": "Optional file path to narrow the search.",
+                },
+            },
+            "required": ["Name"],
+        }
+
+    def execute(self, arguments: dict[str, Any], context: ExecutionContext) -> StepResult:
+        name = arguments.get("Name", "")
+        filepath = arguments.get("FilePath", "")
+
+        if not name:
+            return StepResult.error_result("Name is required", StepType.FIND_CODE_CONTEXT)
+
+        search_dir = filepath or (context.workspace_paths[0] if context.workspace_paths else os.getcwd())
+
+        # Search for definition using grep patterns
+        patterns = [
+            f"def {name}",     # Python function
+            f"class {name}",   # Python/JS class
+            f"func {name}",    # Go function
+            f"fn {name}",      # Rust function
+            f"function {name}", # JS function
+            f"const {name}",   # JS const
+        ]
+
+        for pattern in patterns:
+            try:
+                result = run_grep(pattern, search_dir, max_matches=5, timeout=10)
+                if result.stdout.strip():
+                    matches = result.stdout.strip().split("\n")
+                    # For first match, show surrounding context
+                    first = matches[0]
+                    parts = first.split(":", 2)
+                    if len(parts) >= 2:
+                        fpath = parts[0]
+                        line_num = int(parts[1])
+                        # Show context around the definition
+                        try:
+                            with open(fpath, "r") as f:
+                                lines = f.readlines()
+                            start = max(0, line_num - 2)
+                            end = min(len(lines), line_num + 30)
+                            snippet = "".join(
+                                f"{i+1:>6} | {lines[i]}" for i in range(start, end)
+                            )
+                            return StepResult(
+                                output=f"Code item '{name}' in {fpath}:\n\n{snippet}",
+                                step_type=StepType.FIND_CODE_CONTEXT,
+                                metadata={"file": fpath, "line": line_num},
+                            )
+                        except (OSError, subprocess.SubprocessError):
+                            pass
+
+                    return StepResult(
+                        output=f"Code item '{name}' found:\n{result.stdout[:2000]}",
+                        step_type=StepType.FIND_CODE_CONTEXT,
+                    )
+            except (OSError, ValueError):
+                continue
+
+        return StepResult(
+            output=f"Code item '{name}' not found in workspace.",
+            step_type=StepType.FIND_CODE_CONTEXT,
+        )
+
+
+TOOLS = [
+    GrepSearchTool(),
+    ViewCodeItemTool(),
+]

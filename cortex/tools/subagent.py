@@ -877,3 +877,10 @@ class ParallelSubagentTool(Tool):
                 "max_workers": max_workers,
             },
         )
+
+
+TOOLS = [
+    TaskSubagentTool(),
+    GetSubagentResultTool(),
+    ParallelSubagentTool(),
+]
