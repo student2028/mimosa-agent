@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 router = APIRouter(prefix="/v1/skills", tags=["skills"])
 
-from cortex.env import get_real_home
+from cortex.config.env import get_real_home
 USER_SKILLS_DIR = get_real_home() / ".agents" / "skills"
 
 
@@ -30,7 +30,7 @@ def _validate_skill_name(name: str) -> str | None:
 @router.get("")
 async def list_skills():
     """List skills from user-level (~/.agents/skills/) and project-level (.cortex/skills/)."""
-    from cortex.skills import discover_skills
+    from cortex.extensions.skills import discover_skills
     skills = []
     for s in discover_skills(USER_SKILLS_DIR):
         skills.append({

@@ -2,7 +2,7 @@
 Context Compactor for infinite sessions (Phase 7).
 
 Compresses older conversation blocks into a single summary message when the
-token budget is tight — same pipeline as ``cortex.context`` compaction, exposed
+token budget is tight — same pipeline as ``cortex.llm.context_window`` compaction, exposed
 as ``compact_history`` for engine / tests.
 """
 from __future__ import annotations
@@ -29,7 +29,7 @@ def compact_history(
     Returns a new message list on success, or None if compaction is skipped or fails.
     ``session_id`` is for logging / future persistence (checkpoint correlation).
     """
-    from cortex.context import _compact_messages_to_budget, partition_messages_for_compaction
+    from cortex.llm.context_window import _compact_messages_to_budget, partition_messages_for_compaction
 
     system_msgs, old_msgs, recent_msgs = partition_messages_for_compaction(messages)
     if not old_msgs:
@@ -69,7 +69,7 @@ async def compact_history_async(
     target_tokens: int = 2000,
 ) -> Optional[List[ChatMessage]]:
     """Async variant for ``truncate_messages_async`` / async engine paths."""
-    from cortex.context import _compact_messages_to_budget_async, partition_messages_for_compaction
+    from cortex.llm.context_window import _compact_messages_to_budget_async, partition_messages_for_compaction
 
     system_msgs, old_msgs, recent_msgs = partition_messages_for_compaction(messages)
     if not old_msgs:

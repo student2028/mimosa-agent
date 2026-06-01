@@ -14,10 +14,10 @@ import time
 
 from cortex import __version__ as _MIMOSA_VERSION
 from cortex.config import CascadeConfig
-from cortex.engine import CascadeExecutor, register_default_tools
+from cortex.core.engine import CascadeExecutor, register_default_tools
 from cortex.memory.runtime import build_memory_manager
 from cortex.tools.registry import ToolRegistry
-from cortex.trajectory import CortexTrajectoryStep
+from cortex.state.trajectory import CortexTrajectoryStep
 
 
 def setup_logging(level: str = "INFO", log_file: str | None = None) -> None:

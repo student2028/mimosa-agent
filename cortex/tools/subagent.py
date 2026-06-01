@@ -331,8 +331,8 @@ class TaskSubagentTool(Tool):
         """
         Run the sub-agent and return (raw_result, steps_info).
         """
-        from cortex.config import CascadeConfig
-        from cortex.engine import CascadeExecutor
+        from cortex.config.settings import CascadeConfig
+        from cortex.core.engine import CascadeExecutor
         from cortex.tools.registry import ToolRegistry
 
         # ── Build config ──
@@ -448,7 +448,7 @@ class TaskSubagentTool(Tool):
         parent_registry = parent_context.get("tool_registry")
         registry = parent_registry if parent_registry else ToolRegistry()
         if parent_registry is None:
-            from cortex.engine import register_default_tools
+            from cortex.core.engine import register_default_tools
 
             register_default_tools(registry)
         memory_manager = parent_context.get("memory_manager")
@@ -503,7 +503,7 @@ class TaskSubagentTool(Tool):
            - Keep last ~20% (conclusions and recommendations)
            - Add "[...compressed...]" in the middle
         """
-        from cortex.context import estimate_tokens
+        from cortex.llm.context_window import estimate_tokens
 
         # Format steps summary
         steps_summary = ""

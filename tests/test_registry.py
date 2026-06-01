@@ -1,7 +1,7 @@
 """Tests for AgentRegistry — wrapping existing agent_profiles.json."""
 import json
 
-from cortex.registry import AgentRegistry
+from cortex.extensions.agent_registry import AgentRegistry
 
 
 def test_list_profiles_from_file(tmp_path):

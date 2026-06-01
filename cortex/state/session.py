@@ -281,7 +281,7 @@ class SessionManager:
         if not self._checkpoint_dir:
             return
         try:
-            from cortex.db import CortexDB
+            from cortex.state.db import CortexDB
             db_path = os.path.join(self._checkpoint_dir, "cortex.db")
             self._db = CortexDB(db_path)
 
@@ -370,7 +370,7 @@ class SessionManager:
             return None
 
         try:
-            from cortex.trajectory import CortexTrajectory
+            from cortex.state.trajectory import CortexTrajectory
             trajectory = CortexTrajectory.load_checkpoint(checkpoint_path)
 
             # Recover metadata from DB if available

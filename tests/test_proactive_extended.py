@@ -67,7 +67,7 @@ def cleanup_test_skills():
 class TestNotificationManagerStress:
     def test_concurrent_notify_history_integrity(self):
         """50 threads each sending 10 notifications — history should be consistent."""
-        from cortex.notify import NotificationManager
+        from cortex.integrations.notify import NotificationManager
 
         mgr = NotificationManager()
         errors = []
@@ -96,7 +96,7 @@ class TestNotificationManagerStress:
 
     def test_concurrent_register_and_notify(self):
         """Register new channels while notifications are firing."""
-        from cortex.notify import NotificationManager, NotificationChannel
+        from cortex.integrations.notify import NotificationManager, NotificationChannel
 
         class DummyChannel(NotificationChannel):
             def __init__(self, n):
@@ -144,7 +144,7 @@ class TestNotificationManagerStress:
 
 class TestWebhookChannelPayload:
     def test_payload_is_valid_json(self):
-        from cortex.notify import WebhookChannel, Notification
+        from cortex.integrations.notify import WebhookChannel, Notification
         ch = WebhookChannel(url="https://hooks.example.com/test")
         sent_payload = None
 
@@ -167,7 +167,7 @@ class TestWebhookChannelPayload:
         assert "created_at" in parsed
 
     def test_payload_unicode_safe(self):
-        from cortex.notify import WebhookChannel, Notification
+        from cortex.integrations.notify import WebhookChannel, Notification
         ch = WebhookChannel(url="https://hooks.example.com/test")
         sent_payload = None
 
@@ -187,7 +187,7 @@ class TestWebhookChannelPayload:
         assert parsed["title"] == "中文标题"
 
     def test_content_type_header_set(self):
-        from cortex.notify import WebhookChannel, Notification
+        from cortex.integrations.notify import WebhookChannel, Notification
         ch = WebhookChannel(url="https://hooks.example.com/test")
 
         with patch("urllib.request.urlopen") as mock:
@@ -201,7 +201,7 @@ class TestWebhookChannelPayload:
             assert req.get_header("Content-type") == "application/json"
 
     def test_timeout_is_set(self):
-        from cortex.notify import WebhookChannel, Notification
+        from cortex.integrations.notify import WebhookChannel, Notification
         ch = WebhookChannel(url="https://hooks.example.com/test")
 
         with patch("urllib.request.urlopen") as mock:
@@ -221,7 +221,7 @@ class TestWebhookChannelPayload:
 
 class TestDeliveryTracking:
     def test_delivery_reflects_channel_results(self):
-        from cortex.notify import NotificationManager, NotificationChannel
+        from cortex.integrations.notify import NotificationManager, NotificationChannel
 
         class SuccessChannel(NotificationChannel):
             def name(self): return "success_ch"
@@ -249,7 +249,7 @@ class TestDeliveryTracking:
         assert d["disabled_ch"] is False
 
     def test_delivery_records_exception_as_false(self):
-        from cortex.notify import NotificationManager, NotificationChannel
+        from cortex.integrations.notify import NotificationManager, NotificationChannel
 
         class CrashChannel(NotificationChannel):
             def name(self): return "crash"
@@ -263,7 +263,7 @@ class TestDeliveryTracking:
         assert history[0]["delivery"]["crash"] is False
 
     def test_filtered_channel_not_in_delivery(self):
-        from cortex.notify import NotificationManager, NotificationChannel
+        from cortex.integrations.notify import NotificationManager, NotificationChannel
 
         class ChA(NotificationChannel):
             def name(self): return "a"
@@ -571,7 +571,7 @@ class TestSSRFGuardComprehensive:
         ("https://safe-host.com:443/hook", True),
     ])
     def test_ssrf_filter(self, url, expected):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url=url)
         assert ch._is_safe_url(url) is expected, f"URL: {url}"
 
@@ -600,7 +600,7 @@ class TestNotifyUserToolEdgeCases:
     def test_priority_passed_through(self):
         from cortex.tools.extra_tools import NotifyUserTool
         from cortex.tools.base import ExecutionContext
-        from cortex.notify import NotificationManager
+        from cortex.integrations.notify import NotificationManager
 
         mgr = NotificationManager()
         ctx = ExecutionContext(workspace_paths=["/tmp"])
@@ -615,7 +615,7 @@ class TestNotifyUserToolEdgeCases:
     def test_source_is_agent(self):
         from cortex.tools.extra_tools import NotifyUserTool
         from cortex.tools.base import ExecutionContext
-        from cortex.notify import NotificationManager
+        from cortex.integrations.notify import NotificationManager
 
         mgr = NotificationManager()
         ctx = ExecutionContext(workspace_paths=["/tmp"])
@@ -630,7 +630,7 @@ class TestNotifyUserToolEdgeCases:
 
 class TestNotifyWeChatToolEdgeCases:
     def test_priority_passed_through(self, tmp_dir):
-        from cortex.notify import NotificationManager, WeChatChannel
+        from cortex.integrations.notify import NotificationManager, WeChatChannel
         from cortex.tools.base import ExecutionContext
         from cortex.tools.extra_tools import NotifyWeChatTool
 
@@ -712,7 +712,7 @@ class TestEndToEnd:
         """Create a skill via tool, then verify it's discoverable via API."""
         from cortex.tools.extra_tools import CreateSkillTool
         from cortex.tools.base import ExecutionContext
-        from cortex.skills import discover_skills
+        from cortex.extensions.skills import discover_skills
 
         tool = CreateSkillTool()
         ctx = ExecutionContext(workspace_paths=["/tmp"])
@@ -734,7 +734,7 @@ class TestEndToEnd:
 
     def test_notify_and_check_history(self):
         """Send notification via manager, verify history reflects delivery status."""
-        from cortex.notify import NotificationManager, NotificationChannel
+        from cortex.integrations.notify import NotificationManager, NotificationChannel
 
         class AlwaysOK(NotificationChannel):
             def name(self): return "ok_ch"

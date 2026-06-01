@@ -5,7 +5,7 @@ Tests for cortex/context.py — Token estimation, message compaction, and trunca
 import pytest
 from unittest.mock import MagicMock, patch
 
-from cortex.context import (
+from cortex.llm.context_window import (
     estimate_tokens,
     estimate_message_tokens,
     sum_tokens,

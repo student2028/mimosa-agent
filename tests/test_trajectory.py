@@ -5,7 +5,7 @@ Tests for cortex/trajectory.py — Trajectory steps, stats, and serialization.
 import time
 import pytest
 
-from cortex.trajectory import (
+from cortex.state.trajectory import (
     CortexTrajectory,
     CortexTrajectoryStep,
     TrajectoryStats,

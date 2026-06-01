@@ -6,7 +6,7 @@ import json
 import pytest
 from unittest.mock import patch, MagicMock
 
-from cortex.notify import (
+from cortex.integrations.notify import (
     Notification,
     NotificationManager,
     DesktopChannel,
@@ -58,7 +58,7 @@ class TestSanitizeApplescript:
 class TestDesktopChannel:
     """Tests for the DesktopChannel."""
 
-    @patch("cortex.notify.subprocess.run")
+    @patch("cortex.integrations.notify.subprocess.run")
     def test_send_calls_subprocess(self, mock_run):
         """Desktop notification calls osascript."""
         channel = DesktopChannel()
@@ -127,47 +127,47 @@ class TestWebhookChannel:
     """Tests for WebhookChannel SSRF protection."""
 
     def test_name(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="https://example.com/hook")
         assert ch.name() == "webhook"
 
     def test_enabled_with_url(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="https://example.com/hook")
         assert ch.is_enabled() is True
 
     def test_disabled_without_url(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="")
         assert ch.is_enabled() is False
 
     def test_ssrf_blocks_localhost(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="http://localhost:8080/hook")
         assert ch._is_safe_url(ch._url) is False
 
     def test_ssrf_blocks_127(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="http://127.0.0.1/hook")
         assert ch._is_safe_url(ch._url) is False
 
     def test_ssrf_blocks_metadata(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="http://169.254.169.254/metadata")
         assert ch._is_safe_url(ch._url) is False
 
     def test_ssrf_allows_external(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="https://hooks.slack.com/services/xxx")
         assert ch._is_safe_url(ch._url) is True
 
     def test_ssrf_blocks_non_http(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="ftp://example.com/hook")
         assert ch._is_safe_url(ch._url) is False
 
     def test_send_refuses_without_url(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="")
         n = Notification(title="T", body="B")
         assert ch.send(n) is False
@@ -177,22 +177,22 @@ class TestWeChatChannel:
     """Tests for WeChatChannel file-based queue."""
 
     def test_name(self):
-        from cortex.notify import WeChatChannel
+        from cortex.integrations.notify import WeChatChannel
         ch = WeChatChannel(queue_file="/tmp/test_queue.json")
         assert ch.name() == "wechat"
 
     def test_enabled_with_path(self):
-        from cortex.notify import WeChatChannel
+        from cortex.integrations.notify import WeChatChannel
         ch = WeChatChannel(queue_file="/tmp/q.json")
         assert ch.is_enabled() is True
 
     def test_disabled_without_path(self):
-        from cortex.notify import WeChatChannel
+        from cortex.integrations.notify import WeChatChannel
         ch = WeChatChannel(queue_file="")
         assert ch.is_enabled() is False
 
     def test_send_creates_queue_file(self, tmp_path):
-        from cortex.notify import WeChatChannel
+        from cortex.integrations.notify import WeChatChannel
         q = tmp_path / "queue.json"
         ch = WeChatChannel(queue_file=str(q))
         n = Notification(title="Test", body="Hello")
@@ -203,7 +203,7 @@ class TestWeChatChannel:
         assert data[0]["title"] == "Test"
 
     def test_send_appends_to_queue(self, tmp_path):
-        from cortex.notify import WeChatChannel
+        from cortex.integrations.notify import WeChatChannel
         q = tmp_path / "queue.json"
         ch = WeChatChannel(queue_file=str(q))
         ch.send(Notification(title="A", body="1"))
@@ -212,20 +212,20 @@ class TestWeChatChannel:
         assert len(data) == 2
 
     def test_send_disabled(self):
-        from cortex.notify import WeChatChannel
+        from cortex.integrations.notify import WeChatChannel
         ch = WeChatChannel(queue_file="")
         n = Notification(title="T", body="B")
         assert ch.send(n) is False
 
     def test_is_opt_in_for_default_broadcasts(self):
-        from cortex.notify import WeChatChannel
+        from cortex.integrations.notify import WeChatChannel
         ch = WeChatChannel(queue_file="/tmp/q.json")
         assert ch.receives_default_broadcast() is False
 
 
 class TestNotificationManagerWeChatRouting:
     def test_wechat_does_not_receive_default_broadcasts(self, tmp_path):
-        from cortex.notify import NotificationManager, WeChatChannel
+        from cortex.integrations.notify import NotificationManager, WeChatChannel
 
         queue_file = tmp_path / "wechat_queue.json"
         manager = NotificationManager()
@@ -238,7 +238,7 @@ class TestNotificationManagerWeChatRouting:
         assert queue_file.exists() is False
 
     def test_wechat_receives_explicit_notifications(self, tmp_path):
-        from cortex.notify import NotificationManager, WeChatChannel
+        from cortex.integrations.notify import NotificationManager, WeChatChannel
 
         queue_file = tmp_path / "wechat_queue.json"
         manager = NotificationManager()

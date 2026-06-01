@@ -6,7 +6,7 @@ import logging
 import json
 import pytest
 
-from cortex.log_config import setup_logging, JSONFormatter, PrettyFormatter
+from cortex.config.log_config import setup_logging, JSONFormatter, PrettyFormatter
 
 
 class TestJSONFormatter:
@@ -15,7 +15,7 @@ class TestJSONFormatter:
     def test_format_basic(self):
         formatter = JSONFormatter()
         record = logging.LogRecord(
-            name="cortex.engine",
+            name="cortex.core.engine",
             level=logging.INFO,
             pathname="engine.py",
             lineno=42,

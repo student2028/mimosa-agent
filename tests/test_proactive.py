@@ -40,7 +40,7 @@ def tmp_dir():
 
 @pytest.fixture
 def notification_manager():
-    from cortex.notify import NotificationManager
+    from cortex.integrations.notify import NotificationManager
     return NotificationManager()
 
 
@@ -83,7 +83,7 @@ def cleanup_test_skills():
 
 class TestNotification:
     def test_to_dict_has_all_fields(self):
-        from cortex.notify import Notification
+        from cortex.integrations.notify import Notification
         n = Notification(title="hello", body="world", source="test")
         d = n.to_dict()
         assert set(d.keys()) == {"id", "title", "body", "source", "priority", "created_at", "metadata"}
@@ -92,12 +92,12 @@ class TestNotification:
         assert d["priority"] == "normal"
 
     def test_auto_id_unique(self):
-        from cortex.notify import Notification
+        from cortex.integrations.notify import Notification
         ids = {Notification().id for _ in range(100)}
         assert len(ids) == 100, "IDs should be unique"
 
     def test_created_at_is_recent(self):
-        from cortex.notify import Notification
+        from cortex.integrations.notify import Notification
         n = Notification()
         assert abs(n.created_at - time.time()) < 2
 
@@ -108,32 +108,32 @@ class TestNotification:
 
 class TestAppleScriptSanitization:
     def test_escapes_backslash(self):
-        from cortex.notify import _sanitize_applescript_string
+        from cortex.integrations.notify import _sanitize_applescript_string
         assert _sanitize_applescript_string("a\\b") == "a\\\\b"
 
     def test_escapes_double_quote(self):
-        from cortex.notify import _sanitize_applescript_string
+        from cortex.integrations.notify import _sanitize_applescript_string
         assert _sanitize_applescript_string('say "hi"') == 'say \\"hi\\"'
 
     def test_strips_control_chars(self):
-        from cortex.notify import _sanitize_applescript_string
+        from cortex.integrations.notify import _sanitize_applescript_string
         # \x01 is a control character that should be removed
         result = _sanitize_applescript_string("hello\x01world")
         assert "\x01" not in result
         assert "helloworld" in result
 
     def test_preserves_newlines_and_tabs(self):
-        from cortex.notify import _sanitize_applescript_string
+        from cortex.integrations.notify import _sanitize_applescript_string
         result = _sanitize_applescript_string("line1\nline2\ttab")
         assert "\n" in result
         assert "\t" in result
 
     def test_empty_string(self):
-        from cortex.notify import _sanitize_applescript_string
+        from cortex.integrations.notify import _sanitize_applescript_string
         assert _sanitize_applescript_string("") == ""
 
     def test_unicode_preserved(self):
-        from cortex.notify import _sanitize_applescript_string
+        from cortex.integrations.notify import _sanitize_applescript_string
         result = _sanitize_applescript_string("你好🤖世界")
         assert "你好" in result
         assert "🤖" in result
@@ -145,15 +145,15 @@ class TestAppleScriptSanitization:
 
 class TestDesktopChannel:
     def test_name(self):
-        from cortex.notify import DesktopChannel
+        from cortex.integrations.notify import DesktopChannel
         assert DesktopChannel().name() == "desktop"
 
     def test_is_enabled_always_true(self):
-        from cortex.notify import DesktopChannel
+        from cortex.integrations.notify import DesktopChannel
         assert DesktopChannel().is_enabled() is True
 
     def test_send_checks_returncode(self):
-        from cortex.notify import DesktopChannel, Notification
+        from cortex.integrations.notify import DesktopChannel, Notification
         ch = DesktopChannel()
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = MagicMock(returncode=1, stderr=b"error msg")
@@ -161,7 +161,7 @@ class TestDesktopChannel:
             assert result is False
 
     def test_send_success_on_zero_returncode(self):
-        from cortex.notify import DesktopChannel, Notification
+        from cortex.integrations.notify import DesktopChannel, Notification
         ch = DesktopChannel()
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = MagicMock(returncode=0)
@@ -169,7 +169,7 @@ class TestDesktopChannel:
             assert result is True
 
     def test_send_truncates_long_title(self):
-        from cortex.notify import DesktopChannel, Notification
+        from cortex.integrations.notify import DesktopChannel, Notification
         ch = DesktopChannel()
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = MagicMock(returncode=0)
@@ -181,7 +181,7 @@ class TestDesktopChannel:
             assert "A" * 101 not in script_arg
 
     def test_send_handles_timeout(self):
-        from cortex.notify import DesktopChannel, Notification
+        from cortex.integrations.notify import DesktopChannel, Notification
         import subprocess
         ch = DesktopChannel()
         with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("osascript", 5)):
@@ -195,60 +195,60 @@ class TestDesktopChannel:
 
 class TestWebhookChannel:
     def test_name(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         assert WebhookChannel().name() == "webhook"
 
     def test_disabled_when_no_url(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel()
         assert ch.is_enabled() is False
         assert ch.send(MagicMock()) is False
 
     def test_enabled_when_url_set(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="https://hooks.example.com/test")
         assert ch.is_enabled() is True
 
     # ── SSRF Guard ──
 
     def test_ssrf_blocks_localhost(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="http://localhost:8080/steal")
         assert ch._is_safe_url(ch._url) is False
 
     def test_ssrf_blocks_127(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="http://127.0.0.1/admin")
         assert ch._is_safe_url(ch._url) is False
 
     def test_ssrf_blocks_metadata_ip(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="http://169.254.169.254/latest/meta-data/")
         assert ch._is_safe_url(ch._url) is False
 
     def test_ssrf_blocks_non_http(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="ftp://evil.com/payload")
         assert ch._is_safe_url(ch._url) is False
 
     def test_ssrf_allows_valid_https(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="https://hooks.slack.com/services/xxx")
         assert ch._is_safe_url(ch._url) is True
 
     def test_ssrf_case_insensitive(self):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         ch = WebhookChannel(url="HTTP://LOCALHOST:9999")
         assert ch._is_safe_url(ch._url) is False
 
     def test_send_blocked_by_ssrf(self):
-        from cortex.notify import WebhookChannel, Notification
+        from cortex.integrations.notify import WebhookChannel, Notification
         ch = WebhookChannel(url="http://127.0.0.1:8080/admin")
         result = ch.send(Notification(title="test", body="body"))
         assert result is False
 
     def test_send_uses_urllib(self):
-        from cortex.notify import WebhookChannel, Notification
+        from cortex.integrations.notify import WebhookChannel, Notification
         ch = WebhookChannel(url="https://hooks.example.com/test")
         with patch("urllib.request.urlopen") as mock_urlopen:
             mock_response = MagicMock()
@@ -261,7 +261,7 @@ class TestWebhookChannel:
             mock_urlopen.assert_called_once()
 
     def test_send_custom_headers(self):
-        from cortex.notify import WebhookChannel, Notification
+        from cortex.integrations.notify import WebhookChannel, Notification
         ch = WebhookChannel(
             url="https://hooks.example.com/test",
             headers={"Authorization": "Bearer tok123"},
@@ -277,7 +277,7 @@ class TestWebhookChannel:
             assert req.get_header("Authorization") == "Bearer tok123"
 
     def test_send_returns_false_on_4xx(self):
-        from cortex.notify import WebhookChannel, Notification
+        from cortex.integrations.notify import WebhookChannel, Notification
         ch = WebhookChannel(url="https://hooks.example.com/test")
         with patch("urllib.request.urlopen") as mock_urlopen:
             mock_response = MagicMock()
@@ -289,7 +289,7 @@ class TestWebhookChannel:
             assert result is False
 
     def test_send_handles_network_error(self):
-        from cortex.notify import WebhookChannel, Notification
+        from cortex.integrations.notify import WebhookChannel, Notification
         import urllib.error
         ch = WebhookChannel(url="https://hooks.example.com/test")
         with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("timeout")):
@@ -303,13 +303,13 @@ class TestWebhookChannel:
 
 class TestNotificationManager:
     def test_register_channel(self, notification_manager):
-        from cortex.notify import DesktopChannel
+        from cortex.integrations.notify import DesktopChannel
         notification_manager.register(DesktopChannel())
         channels = notification_manager.list_channels()
         assert any(ch["name"] == "desktop" for ch in channels)
 
     def test_register_replaces_same_name(self, notification_manager):
-        from cortex.notify import WebhookChannel
+        from cortex.integrations.notify import WebhookChannel
         notification_manager.register(WebhookChannel(url="https://a.com"))
         notification_manager.register(WebhookChannel(url="https://b.com"))
         channels = notification_manager.list_channels()
@@ -317,7 +317,7 @@ class TestNotificationManager:
         assert webhook_count == 1
 
     def test_notify_returns_notification(self, notification_manager):
-        from cortex.notify import Notification
+        from cortex.integrations.notify import Notification
         n = notification_manager.notify(title="hello", body="world")
         assert isinstance(n, Notification)
         assert n.title == "hello"
@@ -345,7 +345,7 @@ class TestNotificationManager:
 
     def test_parallel_dispatch(self, notification_manager):
         """Channels should be dispatched in parallel, not serial."""
-        from cortex.notify import NotificationChannel, Notification
+        from cortex.integrations.notify import NotificationChannel, Notification
 
         call_times = {}
 
@@ -374,7 +374,7 @@ class TestNotificationManager:
         assert elapsed < 0.5, f"Dispatch took {elapsed:.2f}s — not parallel!"
 
     def test_channel_filter(self, notification_manager):
-        from cortex.notify import NotificationChannel, Notification
+        from cortex.integrations.notify import NotificationChannel, Notification
 
         class FakeChannel(NotificationChannel):
             def __init__(self, n):
@@ -401,7 +401,7 @@ class TestNotificationManager:
         assert delivery["beta"] is False
 
     def test_channel_exception_doesnt_crash(self, notification_manager):
-        from cortex.notify import NotificationChannel
+        from cortex.integrations.notify import NotificationChannel
 
         class BrokenChannel(NotificationChannel):
             def name(self):
@@ -570,7 +570,7 @@ class TestCreateSkillTool:
 class TestNotifyUserTool:
     def test_delegates_to_notification_manager(self, notify_tool):
         from cortex.tools.base import ExecutionContext
-        from cortex.notify import NotificationManager
+        from cortex.integrations.notify import NotificationManager
 
         mgr = NotificationManager()
         ctx = ExecutionContext(workspace_paths=["/tmp"])
@@ -603,7 +603,7 @@ class TestNotifyUserTool:
 
     def test_channels_parameter_passed(self, notify_tool):
         from cortex.tools.base import ExecutionContext
-        from cortex.notify import NotificationManager, NotificationChannel
+        from cortex.integrations.notify import NotificationManager, NotificationChannel
 
         class TrackingChannel(NotificationChannel):
             def __init__(self, n):
@@ -634,7 +634,7 @@ class TestNotifyUserTool:
 
 class TestNotifyWeChatTool:
     def test_routes_only_to_wechat(self, tmp_dir):
-        from cortex.notify import NotificationManager, WeChatChannel
+        from cortex.integrations.notify import NotificationManager, WeChatChannel
         from cortex.tools.base import ExecutionContext
         from cortex.tools.extra_tools import NotifyWeChatTool
 

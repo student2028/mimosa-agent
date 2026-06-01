@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from cortex.constants import BuiltinTool
+from cortex.config.constants import BuiltinTool
 from cortex.tools.base import StepHandler, StepType, Tool, ToolConverter
 
 logger = logging.getLogger(__name__)

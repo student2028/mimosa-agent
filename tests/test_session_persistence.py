@@ -9,7 +9,7 @@ import threading
 import time
 
 import pytest
-from cortex.session import SessionManager, CascadeRunState
+from cortex.state.session import SessionManager, CascadeRunState
 
 
 @pytest.fixture

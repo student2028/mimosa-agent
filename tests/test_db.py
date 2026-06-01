@@ -33,7 +33,7 @@ def tmp_dir():
 
 @pytest.fixture
 def db(tmp_dir):
-    from cortex.db import CortexDB
+    from cortex.state.db import CortexDB
     return CortexDB(tmp_dir / "test.db")
 
 
@@ -43,14 +43,14 @@ def db(tmp_dir):
 
 class TestDBLifecycle:
     def test_db_file_created(self, tmp_dir):
-        from cortex.db import CortexDB
+        from cortex.state.db import CortexDB
         db_path = tmp_dir / "lifecycle.db"
         db = CortexDB(db_path)
         assert db_path.exists()
         db.close()
 
     def test_close_and_reopen(self, tmp_dir):
-        from cortex.db import CortexDB
+        from cortex.state.db import CortexDB
         db_path = tmp_dir / "reopen.db"
         db = CortexDB(db_path)
         db.upsert_session("s1", {"title": "test", "created_at": 1.0, "last_active": 1.0})
@@ -74,7 +74,7 @@ class TestDBLifecycle:
         assert row[0].lower() == "wal"
 
     def test_creates_parent_dirs(self, tmp_dir):
-        from cortex.db import CortexDB
+        from cortex.state.db import CortexDB
         deep_path = tmp_dir / "a" / "b" / "c" / "deep.db"
         db = CortexDB(deep_path)
         assert deep_path.exists()
@@ -344,7 +344,7 @@ class TestThreadSafety:
 
 class TestSingleton:
     def test_get_db_creates_file(self, tmp_dir):
-        from cortex.db import get_db, reset_db
+        from cortex.state.db import get_db, reset_db
         reset_db()
         db_path = tmp_dir / "singleton.db"
         db = get_db(db_path)
@@ -353,7 +353,7 @@ class TestSingleton:
         reset_db()
 
     def test_get_db_returns_same_instance(self, tmp_dir):
-        from cortex.db import get_db, reset_db
+        from cortex.state.db import get_db, reset_db
         reset_db()
         db1 = get_db(tmp_dir / "s.db")
         db2 = get_db()
@@ -361,7 +361,7 @@ class TestSingleton:
         reset_db()
 
     def test_reset_db_clears_singleton(self, tmp_dir):
-        from cortex.db import get_db, reset_db
+        from cortex.state.db import get_db, reset_db
         reset_db()
         db1 = get_db(tmp_dir / "r.db")
         reset_db()

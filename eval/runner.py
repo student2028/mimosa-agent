@@ -145,8 +145,8 @@ class EvalRunner:
 
     def _build_executor(self, task: EvalTask, sandbox: str):
         """Build a CascadeExecutor configured for eval."""
-        from cortex.config import CascadeConfig
-        from cortex.engine import CascadeExecutor, register_default_tools
+        from cortex.config.settings import CascadeConfig
+        from cortex.core.engine import CascadeExecutor, register_default_tools
         from cortex.tools.registry import ToolRegistry
 
         config = CascadeConfig.from_env()

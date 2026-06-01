@@ -15,6 +15,22 @@ import pytest
 from types import SimpleNamespace
 
 
+def _test_runner_deps(manager, *, resolve_model_selection=None):
+    from cortex.streaming.deps import RunnerDeps
+
+    if resolve_model_selection is None:
+        resolve_model_selection = lambda model_id: {
+            "raw_model": model_id or "demo-raw",
+            "api_key": "",
+            "api_base": "",
+        }
+
+    return RunnerDeps(
+        get_session_manager=lambda checkpoint_dir="": manager,
+        resolve_model_selection=resolve_model_selection,
+    )
+
+
 class TestCoerceMessageText:
     """Tests for _coerce_message_text — flattens multimodal content to text."""
 
@@ -206,23 +222,23 @@ class TestProfilePromptInjection:
     """Tests for agent profile prompt layering."""
 
     def test_profile_role_prompt_uses_persona_layer(self, monkeypatch):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
+        from cortex.streaming.deps import RunnerDeps
         from server import StreamingAgentRunner
 
-        runner = StreamingAgentRunner(model="demo-model")
+        profile = {
+            "name": "Newton",
+            "role_prompt": "PROFILE_PROMPT",
+            "allowed_tools": [],
+            "skills": [],
+        }
+        runner = StreamingAgentRunner(
+            model="demo-model",
+            deps=RunnerDeps(get_agent_profile=lambda _aid: profile),
+        )
         session = SimpleNamespace(agent_id="agent-1", cascade_id="cascade-1")
         config = CascadeConfig()
         config.prompt.system_prompt_append = "REQUEST_APPEND"
-
-        monkeypatch.setattr(
-            "server._get_agent_profile",
-            lambda _agent_id: {
-                "name": "Newton",
-                "role_prompt": "PROFILE_PROMPT",
-                "allowed_tools": [],
-                "skills": [],
-            },
-        )
 
         runner._apply_profile_config(config, session)
 
@@ -230,22 +246,23 @@ class TestProfilePromptInjection:
         assert config.prompt.system_prompt_append == "REQUEST_APPEND"
 
     def test_profile_cache_refreshes_when_agent_id_changes(self, monkeypatch):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
+        from cortex.streaming.deps import RunnerDeps
         from server import StreamingAgentRunner
 
-        runner = StreamingAgentRunner(model="demo-model")
+        runner = StreamingAgentRunner(
+            model="demo-model",
+            deps=RunnerDeps(
+                get_agent_profile=lambda agent_id: {
+                    "name": agent_id,
+                    "role_prompt": f"PROFILE_{agent_id}",
+                    "allowed_tools": [],
+                    "skills": [],
+                }
+            ),
+        )
         first_session = SimpleNamespace(agent_id="agent-a", cascade_id="cascade-a")
         second_session = SimpleNamespace(agent_id="agent-b", cascade_id="cascade-b")
-
-        monkeypatch.setattr(
-            "server._get_agent_profile",
-            lambda agent_id: {
-                "name": agent_id,
-                "role_prompt": f"PROFILE_{agent_id}",
-                "allowed_tools": [],
-                "skills": [],
-            },
-        )
 
         first_cfg = CascadeConfig()
         runner._apply_profile_config(first_cfg, first_session)
@@ -380,8 +397,8 @@ class _FakeTask:
 
 class TestPrepareSessionAndExecutor:
     def test_recovers_stale_canceling_session(self, monkeypatch):
-        from cortex.config import CascadeRunStatus
-        from cortex.session import CascadeRunState, SessionManager
+        from cortex.config.settings import CascadeRunStatus
+        from cortex.state.session import CascadeRunState, SessionManager
         from server import StreamingAgentRunner
 
         manager = SessionManager()
@@ -389,10 +406,6 @@ class TestPrepareSessionAndExecutor:
         session.state = CascadeRunState.CANCELING
         session.executor = _FakeExecutor(CascadeRunStatus.IDLE)
 
-        monkeypatch.setattr(
-            "server.get_session_manager",
-            lambda checkpoint_dir="": manager,
-        )
         monkeypatch.setattr(
             "server._resolve_model_selection",
             lambda model_id: {
@@ -405,6 +418,7 @@ class TestPrepareSessionAndExecutor:
         runner = StreamingAgentRunner(
             model="demo-raw",
             cascade_id="canceling-1",
+            deps=_test_runner_deps(manager),
         )
 
         sm, prepared_session, prepared_executor = asyncio.run(
@@ -417,8 +431,8 @@ class TestPrepareSessionAndExecutor:
         assert prepared_session.state == CascadeRunState.RUNNING
 
     def test_cancels_runner_task_and_recovers_session(self, monkeypatch):
-        from cortex.config import CascadeRunStatus
-        from cortex.session import CascadeRunState, SessionManager
+        from cortex.config.settings import CascadeRunStatus
+        from cortex.state.session import CascadeRunState, SessionManager
         from server import StreamingAgentRunner
 
         manager = SessionManager()
@@ -433,22 +447,10 @@ class TestPrepareSessionAndExecutor:
         prior_task = _FakeTask(on_cancel=_finish_prior_turn)
         session.active_runner_task = prior_task
 
-        monkeypatch.setattr(
-            "server.get_session_manager",
-            lambda checkpoint_dir="": manager,
-        )
-        monkeypatch.setattr(
-            "server._resolve_model_selection",
-            lambda model_id: {
-                "raw_model": "demo-raw",
-                "api_key": "",
-                "api_base": "",
-            },
-        )
-
         runner = StreamingAgentRunner(
             model="demo-raw",
             cascade_id="canceling-task-1",
+            deps=_test_runner_deps(manager),
         )
 
         sm, prepared_session, prepared_executor = asyncio.run(
@@ -467,8 +469,8 @@ class TestPrepareSessionAndExecutor:
         """When the prior executor stays stuck after cancel wait, the server
         should force-take-over instead of raising RuntimeError, so the user
         can immediately send a new message."""
-        from cortex.config import CascadeRunStatus
-        from cortex.session import CascadeRunState, SessionManager
+        from cortex.config.settings import CascadeRunStatus
+        from cortex.state.session import CascadeRunState, SessionManager
         from server import StreamingAgentRunner
 
         manager = SessionManager()
@@ -478,22 +480,10 @@ class TestPrepareSessionAndExecutor:
         prior_task = _FakeTask()
         session.active_runner_task = prior_task
 
-        monkeypatch.setattr(
-            "server.get_session_manager",
-            lambda checkpoint_dir="": manager,
-        )
-        monkeypatch.setattr(
-            "server._resolve_model_selection",
-            lambda model_id: {
-                "raw_model": "demo-raw",
-                "api_key": "",
-                "api_base": "",
-            },
-        )
-
         runner = StreamingAgentRunner(
             model="demo-raw",
             cascade_id="canceling-2",
+            deps=_test_runner_deps(manager),
         )
 
         async def _never_idle(_executor, *, timeout_s=4.0):
@@ -516,9 +506,9 @@ class TestPrepareSessionAndExecutor:
 
     def test_frontend_history_skipped_when_checkpoint_exists(self, monkeypatch):
         """Regression test: prevents double-injection if checkpoint restored trajectory steps."""
-        from cortex.config import CascadeRunStatus
-        from cortex.session import CascadeRunState, SessionManager
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.config.settings import CascadeRunStatus
+        from cortex.state.session import CascadeRunState, SessionManager
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from server import StreamingAgentRunner
 
         manager = SessionManager()
@@ -530,12 +520,8 @@ class TestPrepareSessionAndExecutor:
         session.trajectory = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         session.trajectory.steps.append(SimpleNamespace(role="user", raw_content="old"))
 
-        monkeypatch.setattr(
-            "server.get_session_manager",
-            lambda checkpoint_dir="": manager,
-        )
-
         runner_seeded = False
+
         def fake_seed(traj, msgs):
             nonlocal runner_seeded
             runner_seeded = True
@@ -543,7 +529,8 @@ class TestPrepareSessionAndExecutor:
         runner = StreamingAgentRunner(
             model="demo-raw",
             cascade_id="test-seed-skip",
-            history_messages=[{"role": "user", "content": "test"}]
+            history_messages=[{"role": "user", "content": "test"}],
+            deps=_test_runner_deps(manager),
         )
         monkeypatch.setattr(runner, "_seed_trajectory_from_history", fake_seed)
 
@@ -556,19 +543,14 @@ class TestPrepareSessionAndExecutor:
 
     def test_frontend_history_seeded_when_trajectory_empty(self, monkeypatch):
         """Regression test: ensures history is seeded if trajectory has no steps."""
-        from cortex.config import CascadeRunStatus
-        from cortex.session import CascadeRunState, SessionManager
+        from cortex.config.settings import CascadeRunStatus
+        from cortex.state.session import CascadeRunState, SessionManager
         from server import StreamingAgentRunner
 
         manager = SessionManager()
         session = manager.create_session(cascade_id="test-seed-fires")
         session.state = CascadeRunState.IDLE
         session.executor = None
-
-        monkeypatch.setattr(
-            "server.get_session_manager",
-            lambda checkpoint_dir="": manager,
-        )
 
         runner_seeded = False
         def fake_seed(traj, msgs):
@@ -578,7 +560,8 @@ class TestPrepareSessionAndExecutor:
         runner = StreamingAgentRunner(
             model="demo-raw",
             cascade_id="test-seed-fires",
-            history_messages=[{"role": "user", "content": "test"}]
+            history_messages=[{"role": "user", "content": "test"}],
+            deps=_test_runner_deps(manager),
         )
         monkeypatch.setattr(runner, "_seed_trajectory_from_history", fake_seed)
 
@@ -591,9 +574,9 @@ class TestPrepareSessionAndExecutor:
 
 class TestSessionMetadataPersistence:
     def test_prepare_session_persists_latest_model_and_runtime_context(self, monkeypatch, tmp_path):
-        from cortex.config import CascadeRunStatus
-        from cortex.session import SessionManager
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.config.settings import CascadeRunStatus
+        from cortex.state.session import SessionManager
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from server import StreamingAgentRunner
 
         manager = SessionManager(checkpoint_dir=str(tmp_path))
@@ -605,18 +588,11 @@ class TestSessionMetadataPersistence:
         )
         session.executor = None
 
-        monkeypatch.setattr(
-            "server.get_session_manager",
-            lambda checkpoint_dir="": manager,
-        )
-        monkeypatch.setattr(
-            "server._resolve_model_selection",
-            lambda model_id: {
-                "raw_model": f"raw::{model_id}",
-                "api_key": "",
-                "api_base": "",
-            },
-        )
+        resolve = lambda model_id: {
+            "raw_model": f"raw::{model_id}",
+            "api_key": "",
+            "api_base": "",
+        }
 
         runner = StreamingAgentRunner(
             model="new-model",
@@ -633,6 +609,7 @@ class TestSessionMetadataPersistence:
             mode="plan",
             public_base_url="http://example.test:8123",
             workdir="/tmp/project-x",
+            deps=_test_runner_deps(manager, resolve_model_selection=resolve),
         )
         fake_executor = _FakeExecutor(CascadeRunStatus.IDLE)
 
@@ -676,8 +653,8 @@ class TestSessionMetadataPersistence:
         assert restored.runtime_context["system_prompt_append"] == "REQUEST_APPEND"
 
     def test_prepare_session_preserves_bound_agent_and_context_when_request_omits_them(self, monkeypatch, tmp_path):
-        from cortex.config import CascadeRunStatus
-        from cortex.session import SessionManager
+        from cortex.config.settings import CascadeRunStatus
+        from cortex.state.session import SessionManager
         from server import StreamingAgentRunner
 
         manager = SessionManager(checkpoint_dir=str(tmp_path))
@@ -700,18 +677,11 @@ class TestSessionMetadataPersistence:
         manager.persist_session(session)
         session.executor = None
 
-        monkeypatch.setattr(
-            "server.get_session_manager",
-            lambda checkpoint_dir="": manager,
-        )
-        monkeypatch.setattr(
-            "server._resolve_model_selection",
-            lambda model_id: {
-                "raw_model": f"raw::{model_id}",
-                "api_key": "",
-                "api_base": "",
-            },
-        )
+        resolve = lambda model_id: {
+            "raw_model": f"raw::{model_id}",
+            "api_key": "",
+            "api_base": "",
+        }
 
         runner = StreamingAgentRunner(
             model="new-model",
@@ -724,6 +694,7 @@ class TestSessionMetadataPersistence:
             mode="plan",
             public_base_url="",
             workdir="",
+            deps=_test_runner_deps(manager, resolve_model_selection=resolve),
         )
         fake_executor = _FakeExecutor(CascadeRunStatus.IDLE)
 
@@ -755,11 +726,11 @@ class TestSessionMetadataPersistence:
 
 class TestAutoRecoveryManager:
     def test_auto_recovery_reuses_persisted_runtime_context(self, monkeypatch):
-        from cortex.recovery import AutoRecoveryManager
-        from cortex.session import CascadeSession
+        from cortex.utils.recovery import AutoRecoveryManager
+        from cortex.state.session import CascadeSession
         from cortex.llm.message import ChatMessage, ToolCall
         from cortex.tools.base import StepSource, StepType
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from cortex.llm.message import Role
 
         trajectory = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
@@ -906,8 +877,8 @@ class TestAutoRecoveryManager:
 
 class TestStreamingAgentRunner:
     def test_run_and_stream_emits_done_without_waiting_for_tail_cleanup(self):
-        from cortex.config import CascadeRunStatus
-        from cortex.session import CascadeRunState, SessionManager
+        from cortex.config.settings import CascadeRunStatus
+        from cortex.state.session import CascadeRunState, SessionManager
         from server import StreamingAgentRunner
 
         class DelayedCleanupExecutor:
@@ -982,8 +953,8 @@ class TestStreamingAgentRunner:
         asyncio.run(stream.aclose())
 
     def test_run_and_stream_waits_for_final_only_result_before_done(self):
-        from cortex.config import CascadeRunStatus
-        from cortex.session import CascadeRunState, SessionManager
+        from cortex.config.settings import CascadeRunStatus
+        from cortex.state.session import CascadeRunState, SessionManager
         from server import StreamingAgentRunner
 
         class FinalOnlyExecutor:

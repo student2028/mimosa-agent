@@ -3,7 +3,7 @@ import os
 import time
 import pytest
 
-from cortex.terminal import StatefulTerminal
+from cortex.utils.terminal import StatefulTerminal
 
 
 def test_env_persistence():
@@ -109,7 +109,7 @@ def test_clean_output_no_ansi():
 
 # ── strip_ansi pure function tests ──────────────────────────────────
 
-from cortex.terminal import strip_ansi
+from cortex.utils.terminal import strip_ansi
 
 
 class TestStripAnsi:

@@ -49,7 +49,7 @@ def tmp_dir():
 
 class TestCascadeConfig:
     def test_default_config(self):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
         c = CascadeConfig()
         assert c.max_invocations > 0
         assert c.mode == "code"
@@ -57,7 +57,7 @@ class TestCascadeConfig:
         assert isinstance(c.disabled_tools, set)
 
     def test_custom_config(self):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
         c = CascadeConfig(
             model="test-model",
             max_invocations=10,
@@ -68,51 +68,51 @@ class TestCascadeConfig:
         assert c.mode == "ask"
 
     def test_effective_utility_model_with_explicit(self):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
         c = CascadeConfig(model="main-model", utility_model="util-model")
         assert c.effective_utility_model == "util-model"
 
     def test_effective_utility_model_fallback(self):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
         c = CascadeConfig(model="main-model", utility_model="")
         assert c.effective_utility_model == "main-model"
 
     def test_feature_flag_enabled(self):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
         c = CascadeConfig(feature_flags={"TEST_FLAG": True})
         assert c.is_feature_enabled("TEST_FLAG") is True
 
     def test_feature_flag_disabled(self):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
         c = CascadeConfig(feature_flags={"TEST_FLAG": False})
         assert c.is_feature_enabled("TEST_FLAG") is False
 
     def test_feature_flag_missing(self):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
         c = CascadeConfig()
         assert c.is_feature_enabled("NONEXISTENT") is False
 
     def test_to_dict_returns_dict(self):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
         c = CascadeConfig()
         d = c.to_dict()
         assert isinstance(d, dict)
         assert "model" in d
 
     def test_to_dict_contains_mode(self):
-        from cortex.config import CascadeConfig
+        from cortex.config.settings import CascadeConfig
         c = CascadeConfig(mode="plan")
         d = c.to_dict()
         # mode might be stored differently, but the dict should be non-empty
         assert len(d) > 0
 
     def test_fire_hook_returns_true_by_default(self):
-        from cortex.config import CascadeConfig, HookAction
+        from cortex.config.settings import CascadeConfig, HookAction
         c = CascadeConfig()
         assert c.fire_hook(HookAction.PRE_RUN_COMMAND, {"tool_name": "test"}) is True
 
     def test_fire_hook_post_run(self):
-        from cortex.config import CascadeConfig, HookAction
+        from cortex.config.settings import CascadeConfig, HookAction
         c = CascadeConfig()
         assert c.fire_hook(HookAction.POST_RUN_COMMAND, {"result": "ok"}) is True
 
@@ -123,7 +123,7 @@ class TestCascadeConfig:
 
 class TestTrajectoryStep:
     def test_step_creation_defaults(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource, StepStatus
         step = CortexTrajectoryStep(
             step_type=StepType.USER_INPUT,
@@ -134,7 +134,7 @@ class TestTrajectoryStep:
         assert step.id  # auto-generated UUID
 
     def test_step_mark_running(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource, StepStatus
         step = CortexTrajectoryStep(step_type=StepType.RUN_COMMAND, source=StepSource.MODEL)
         step.mark_running()
@@ -143,7 +143,7 @@ class TestTrajectoryStep:
         assert step.started_at > 0
 
     def test_step_mark_done(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource, StepStatus
         step = CortexTrajectoryStep(step_type=StepType.INFORM, source=StepSource.MODEL)
         step.mark_running()
@@ -154,7 +154,7 @@ class TestTrajectoryStep:
         assert step.completed_at > 0
 
     def test_step_mark_error(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource, StepStatus
         step = CortexTrajectoryStep(step_type=StepType.RUN_COMMAND, source=StepSource.MODEL)
         step.mark_running()
@@ -163,7 +163,7 @@ class TestTrajectoryStep:
         assert step.error == "something failed"
 
     def test_step_duration(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource
         step = CortexTrajectoryStep(step_type=StepType.RUN_COMMAND, source=StepSource.MODEL)
         step.mark_running()
@@ -172,7 +172,7 @@ class TestTrajectoryStep:
         assert step.duration_ms >= 40  # ~50ms
 
     def test_step_to_dict(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource
         step = CortexTrajectoryStep(step_type=StepType.USER_INPUT, source=StepSource.USER_EXPLICIT)
         step.mark_done("hello")
@@ -183,7 +183,7 @@ class TestTrajectoryStep:
         assert "status" in d
 
     def test_step_from_dict_roundtrip(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource
         step = CortexTrajectoryStep(step_type=StepType.RUN_COMMAND, source=StepSource.MODEL)
         step.mark_running()
@@ -196,25 +196,25 @@ class TestTrajectoryStep:
         assert restored.output == "tool output"
 
     def test_is_internal_checkpoint(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource
         step = CortexTrajectoryStep(step_type=StepType.CHECKPOINT, source=StepSource.SYSTEM)
         assert step.is_internal is True
 
     def test_is_internal_memory(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource
         step = CortexTrajectoryStep(step_type=StepType.MEMORY, source=StepSource.SYSTEM)
         assert step.is_internal is True
 
     def test_user_input_not_internal(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource
         step = CortexTrajectoryStep(step_type=StepType.USER_INPUT, source=StepSource.USER_EXPLICIT)
         assert step.is_internal is False
 
     def test_run_command_not_internal(self):
-        from cortex.trajectory import CortexTrajectoryStep
+        from cortex.state.trajectory import CortexTrajectoryStep
         from cortex.tools.base import StepType, StepSource
         step = CortexTrajectoryStep(step_type=StepType.RUN_COMMAND, source=StepSource.MODEL)
         assert step.is_internal is False
@@ -226,13 +226,13 @@ class TestTrajectoryStep:
 
 class TestTrajectory:
     def test_trajectory_creation(self):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         assert t.id
         assert len(t) == 0
 
     def test_create_step_adds_to_trajectory(self):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from cortex.tools.base import StepType, StepSource
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         step = t.create_step(step_type=StepType.USER_INPUT, source=StepSource.USER_EXPLICIT)
@@ -240,7 +240,7 @@ class TestTrajectory:
         assert t.steps[0] is step
 
     def test_multiple_steps(self):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from cortex.tools.base import StepType, StepSource
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         t.create_step(step_type=StepType.USER_INPUT, source=StepSource.USER_EXPLICIT).mark_done("u")
@@ -249,12 +249,12 @@ class TestTrajectory:
         assert len(t) == 3
 
     def test_get_last_step_empty(self):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         assert t.get_last_step() is None
 
     def test_get_last_step(self):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from cortex.tools.base import StepType, StepSource
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         s1 = t.create_step(step_type=StepType.USER_INPUT, source=StepSource.USER_EXPLICIT)
@@ -262,7 +262,7 @@ class TestTrajectory:
         assert t.get_last_step() is s2
 
     def test_get_steps_by_type(self):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from cortex.tools.base import StepType, StepSource
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         t.create_step(step_type=StepType.USER_INPUT, source=StepSource.USER_EXPLICIT).mark_done("u1")
@@ -272,7 +272,7 @@ class TestTrajectory:
         assert len(users) == 2
 
     def test_stats(self):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from cortex.tools.base import StepType, StepSource
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         t.create_step(step_type=StepType.USER_INPUT, source=StepSource.USER_EXPLICIT).mark_done("hi")
@@ -284,7 +284,7 @@ class TestTrajectory:
         assert d["total_steps"] == 3
 
     def test_checkpoint_save_and_load(self, tmp_dir):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from cortex.tools.base import StepType, StepSource
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         t.create_step(step_type=StepType.USER_INPUT, source=StepSource.USER_EXPLICIT).mark_done("hello")
@@ -301,7 +301,7 @@ class TestTrajectory:
         assert restored.steps[1].output == "world"
 
     def test_checkpoint_preserves_step_types(self, tmp_dir):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from cortex.tools.base import StepType, StepSource
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         t.create_step(step_type=StepType.USER_INPUT, source=StepSource.USER_EXPLICIT).mark_done("q")
@@ -314,7 +314,7 @@ class TestTrajectory:
         assert restored.steps[1].step_type == StepType.RUN_COMMAND
 
     def test_visible_steps_exclude_internal(self):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from cortex.tools.base import StepType, StepSource
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         t.create_step(step_type=StepType.USER_INPUT, source=StepSource.USER_EXPLICIT).mark_done("user")
@@ -326,7 +326,7 @@ class TestTrajectory:
         assert StepType.MEMORY not in types
 
     def test_repr(self):
-        from cortex.trajectory import CortexTrajectory, TrajectoryType
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         t = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
         r = repr(t)
         assert "CortexTrajectory" in r
@@ -338,7 +338,7 @@ class TestTrajectory:
 
 class TestCascadeRunState:
     def test_valid_transitions(self):
-        from cortex.session import CascadeRunState
+        from cortex.state.session import CascadeRunState
         # All valid transitions from the state diagram
         assert CascadeRunState.IDLE.can_transition_to(CascadeRunState.RUNNING)
         assert CascadeRunState.RUNNING.can_transition_to(CascadeRunState.BUSY)
@@ -349,7 +349,7 @@ class TestCascadeRunState:
         assert CascadeRunState.CANCELING.can_transition_to(CascadeRunState.IDLE)
 
     def test_invalid_transitions(self):
-        from cortex.session import CascadeRunState
+        from cortex.state.session import CascadeRunState
         assert not CascadeRunState.IDLE.can_transition_to(CascadeRunState.BUSY)
         assert not CascadeRunState.IDLE.can_transition_to(CascadeRunState.CANCELING)
         assert not CascadeRunState.IDLE.can_transition_to(CascadeRunState.IDLE)
@@ -358,14 +358,14 @@ class TestCascadeRunState:
         assert not CascadeRunState.BUSY.can_transition_to(CascadeRunState.IDLE)
 
     def test_enum_values(self):
-        from cortex.session import CascadeRunState
+        from cortex.state.session import CascadeRunState
         assert CascadeRunState.IDLE.value == "idle"
         assert CascadeRunState.RUNNING.value == "running"
         assert CascadeRunState.BUSY.value == "busy"
         assert CascadeRunState.CANCELING.value == "canceling"
 
     def test_all_states_have_transitions(self):
-        from cortex.session import CascadeRunState, _VALID_TRANSITIONS
+        from cortex.state.session import CascadeRunState, _VALID_TRANSITIONS
         for state in CascadeRunState:
             assert state in _VALID_TRANSITIONS
 
@@ -376,14 +376,14 @@ class TestCascadeRunState:
 
 class TestCascadeSession:
     def test_session_creation(self):
-        from cortex.session import CascadeSession, CascadeRunState
+        from cortex.state.session import CascadeSession, CascadeRunState
         s = CascadeSession(cascade_id="test-123")
         assert s.cascade_id == "test-123"
         assert s.state == CascadeRunState.IDLE
         assert s.turn_count == 0
 
     def test_transition_valid(self):
-        from cortex.session import CascadeSession, CascadeRunState
+        from cortex.state.session import CascadeSession, CascadeRunState
         s = CascadeSession(cascade_id="t1")
         assert s.transition_to(CascadeRunState.RUNNING)
         assert s.state == CascadeRunState.RUNNING
@@ -391,13 +391,13 @@ class TestCascadeSession:
         assert s.state == CascadeRunState.BUSY
 
     def test_transition_invalid_returns_false(self):
-        from cortex.session import CascadeSession, CascadeRunState
+        from cortex.state.session import CascadeSession, CascadeRunState
         s = CascadeSession(cascade_id="t2")
         assert not s.transition_to(CascadeRunState.BUSY)  # IDLE→BUSY invalid
         assert s.state == CascadeRunState.IDLE  # unchanged
 
     def test_cancel_lifecycle(self):
-        from cortex.session import CascadeSession
+        from cortex.state.session import CascadeSession
         s = CascadeSession(cascade_id="c1")
         assert not s.is_cancel_requested
         s.request_cancel()
@@ -406,7 +406,7 @@ class TestCascadeSession:
         assert not s.is_cancel_requested
 
     def test_touch_updates_last_active(self):
-        from cortex.session import CascadeSession
+        from cortex.state.session import CascadeSession
         s = CascadeSession(cascade_id="t3")
         old_time = s.last_active
         time.sleep(0.05)
@@ -414,13 +414,13 @@ class TestCascadeSession:
         assert s.last_active > old_time
 
     def test_idle_seconds(self):
-        from cortex.session import CascadeSession
+        from cortex.state.session import CascadeSession
         s = CascadeSession(cascade_id="t4")
         time.sleep(0.05)
         assert s.idle_seconds() >= 0.04
 
     def test_to_summary_fields(self):
-        from cortex.session import CascadeSession
+        from cortex.state.session import CascadeSession
         s = CascadeSession(cascade_id="sum1", mode="ask", model="gpt-4")
         d = s.to_summary()
         assert d["cascade_id"] == "sum1"
@@ -431,7 +431,7 @@ class TestCascadeSession:
         assert "created_at" in d
 
     def test_push_and_iter_events(self):
-        from cortex.session import CascadeSession
+        from cortex.state.session import CascadeSession
         s = CascadeSession(cascade_id="ev1")
         s.push_event("step", {"idx": 0})
         s.push_event("step", {"idx": 1})
@@ -443,7 +443,7 @@ class TestCascadeSession:
         assert events[2] == ("done", {})
 
     def test_iter_events_from_offset(self):
-        from cortex.session import CascadeSession
+        from cortex.state.session import CascadeSession
         s = CascadeSession(cascade_id="ev2")
         s.push_event("a", 1)
         s.push_event("b", 2)
@@ -454,7 +454,7 @@ class TestCascadeSession:
         assert events[0] == ("b", 2)
 
     def test_start_new_turn_buffer_resets(self):
-        from cortex.session import CascadeSession
+        from cortex.state.session import CascadeSession
         s = CascadeSession(cascade_id="ev3")
         s.push_event("old", 0)
         s.push_event("done", 1)
@@ -464,7 +464,7 @@ class TestCascadeSession:
         assert done is False
 
     def test_get_buffered_events(self):
-        from cortex.session import CascadeSession
+        from cortex.state.session import CascadeSession
         s = CascadeSession(cascade_id="buf1")
         s.push_event("a", 1)
         s.push_event("b", 2)
@@ -474,14 +474,14 @@ class TestCascadeSession:
         assert done is False
 
     def test_append_steps(self):
-        from cortex.session import CascadeSession
+        from cortex.state.session import CascadeSession
         s = CascadeSession(cascade_id="steps1")
         s.append_steps(["step1", "step2"])
         s.append_steps(["step3"])
         assert len(s.all_steps) == 3
 
     def test_session_metadata_defaults(self):
-        from cortex.session import CascadeSession
+        from cortex.state.session import CascadeSession
         s = CascadeSession(cascade_id="meta1")
         assert s.title == ""
         assert s.agent_id == ""
@@ -494,27 +494,27 @@ class TestCascadeSession:
 
 class TestSessionManager:
     def test_create_session(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s = mgr.create_session()
         assert s.cascade_id
         assert mgr.total_count == 1
 
     def test_create_with_specific_id(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s = mgr.create_session(cascade_id="custom-id")
         assert s.cascade_id == "custom-id"
 
     def test_create_with_mode_and_model(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s = mgr.create_session(cascade_id="mm1", mode="plan", model="gpt-4o")
         assert s.mode == "plan"
         assert s.model == "gpt-4o"
 
     def test_create_duplicate_returns_existing(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s1 = mgr.create_session(cascade_id="dup1")
         s2 = mgr.create_session(cascade_id="dup1")
@@ -522,19 +522,19 @@ class TestSessionManager:
         assert mgr.total_count == 1
 
     def test_get_session(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s = mgr.create_session(cascade_id="get-test")
         found = mgr.get_session("get-test")
         assert found is s
 
     def test_get_session_nonexistent(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         assert mgr.get_session("nonexistent") is None
 
     def test_get_or_create_existing(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s1 = mgr.get_or_create("oc1")
         s2 = mgr.get_or_create("oc1")
@@ -542,14 +542,14 @@ class TestSessionManager:
         assert mgr.total_count == 1
 
     def test_get_or_create_new(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s = mgr.get_or_create("new1", mode="ask")
         assert s.cascade_id == "new1"
         assert s.mode == "ask"
 
     def test_list_sessions(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         mgr.create_session(cascade_id="a")
         mgr.create_session(cascade_id="b")
@@ -559,7 +559,7 @@ class TestSessionManager:
         assert ids == {"a", "b"}
 
     def test_list_sessions_sorted_by_last_active(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         mgr.create_session(cascade_id="old")
         time.sleep(0.05)
@@ -568,7 +568,7 @@ class TestSessionManager:
         assert listed[0]["cascade_id"] == "new"
 
     def test_start_session(self):
-        from cortex.session import SessionManager, CascadeRunState
+        from cortex.state.session import SessionManager, CascadeRunState
         mgr = SessionManager()
         mgr.create_session(cascade_id="start1")
         assert mgr.start_session("start1")
@@ -576,12 +576,12 @@ class TestSessionManager:
         assert s.state == CascadeRunState.RUNNING
 
     def test_start_nonexistent_fails(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         assert not mgr.start_session("nope")
 
     def test_finish_session(self):
-        from cortex.session import SessionManager, CascadeRunState
+        from cortex.state.session import SessionManager, CascadeRunState
         mgr = SessionManager()
         mgr.create_session(cascade_id="fin1")
         mgr.start_session("fin1")
@@ -590,7 +590,7 @@ class TestSessionManager:
         assert s.state == CascadeRunState.IDLE
 
     def test_cancel_running_session(self):
-        from cortex.session import SessionManager, CascadeRunState
+        from cortex.state.session import SessionManager, CascadeRunState
         mgr = SessionManager()
         mgr.create_session(cascade_id="cancel1")
         mgr.start_session("cancel1")
@@ -600,7 +600,7 @@ class TestSessionManager:
         assert s.is_cancel_requested
 
     def test_cancel_running_session_cancels_active_runner_task(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
 
         class _FakeTask:
             def __init__(self):
@@ -624,18 +624,18 @@ class TestSessionManager:
         assert task.cancel_calls == 1
 
     def test_cancel_idle_session_fails(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         mgr.create_session(cascade_id="cancel2")
         assert not mgr.cancel_session("cancel2")
 
     def test_cancel_nonexistent_fails(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         assert not mgr.cancel_session("nope")
 
     def test_delete_session(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         mgr.create_session(cascade_id="del1")
         assert mgr.delete_session("del1")
@@ -643,12 +643,12 @@ class TestSessionManager:
         assert mgr.get_session("del1") is None
 
     def test_delete_nonexistent(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         assert not mgr.delete_session("nope")
 
     def test_active_count(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         mgr.create_session(cascade_id="ac1")
         mgr.create_session(cascade_id="ac2")
@@ -659,7 +659,7 @@ class TestSessionManager:
         assert mgr.active_count == 2
 
     def test_total_count(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         assert mgr.total_count == 0
         mgr.create_session(cascade_id="tc1")
@@ -668,7 +668,7 @@ class TestSessionManager:
         assert mgr.total_count == 2
 
     def test_eviction_at_max_sessions(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager(max_sessions=3)
         mgr.create_session(cascade_id="e1")
         time.sleep(0.01)
@@ -681,7 +681,7 @@ class TestSessionManager:
         assert mgr.get_session("e1") is None  # oldest evicted
 
     def test_cleanup_stale(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s = mgr.create_session(cascade_id="stale1")
         s.last_active = time.time() - 7200  # 2 hours ago
@@ -690,7 +690,7 @@ class TestSessionManager:
         assert mgr.total_count == 0
 
     def test_cleanup_preserves_running_sessions(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s = mgr.create_session(cascade_id="run1")
         s.last_active = time.time() - 7200
@@ -700,14 +700,14 @@ class TestSessionManager:
         assert mgr.total_count == 1
 
     def test_cleanup_fresh_sessions_not_removed(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         mgr.create_session(cascade_id="fresh1")
         removed = mgr.cleanup_stale(max_idle_seconds=3600)
         assert removed == 0
 
     def test_concurrent_session_creation(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager(max_sessions=200)
         errors = []
 
@@ -732,7 +732,7 @@ class TestSessionManager:
 
     def test_concurrent_start_finish(self):
         """Concurrent start/finish transitions should not corrupt state."""
-        from cortex.session import SessionManager, CascadeRunState
+        from cortex.state.session import SessionManager, CascadeRunState
         mgr = SessionManager()
         errors = []
 
@@ -759,7 +759,7 @@ class TestSessionManager:
             assert s.state == CascadeRunState.IDLE
 
     def test_session_index_persistence(self, tmp_dir):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager(checkpoint_dir=str(tmp_dir))
         mgr.create_session(cascade_id="persist1", mode="ask")
         mgr.create_session(cascade_id="persist2", mode="plan")
@@ -779,7 +779,7 @@ class TestSessionManager:
         conn.close()
 
     def test_index_survives_reload(self, tmp_dir):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr1 = SessionManager(checkpoint_dir=str(tmp_dir))
         mgr1.create_session(cascade_id="reload1", mode="code")
 
@@ -789,13 +789,13 @@ class TestSessionManager:
         assert "reload1" in ids
 
     def test_agent_id_binding(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s = mgr.create_session(cascade_id="agent1", agent_id="profile-x")
         assert s.agent_id == "profile-x"
 
     def test_agent_id_binding_on_get_or_create(self):
-        from cortex.session import SessionManager
+        from cortex.state.session import SessionManager
         mgr = SessionManager()
         s1 = mgr.get_or_create("ag2")
         assert s1.agent_id == ""
@@ -825,9 +825,9 @@ def _make_mock_completion(content: str, tool_calls=None):
 
 def _make_executor(tmp_dir=None, max_invocations=5):
     """Create a CascadeExecutor with a mock LLM client."""
-    from cortex.config import CascadeConfig
+    from cortex.config.settings import CascadeConfig
     from cortex.tools.registry import ToolRegistry
-    from cortex.engine import CascadeExecutor
+    from cortex.core.engine import CascadeExecutor
 
     config = CascadeConfig(
         model="test-model",
@@ -851,7 +851,7 @@ def _make_executor(tmp_dir=None, max_invocations=5):
 class TestCascadeExecutor:
     def test_initial_state(self):
         executor, _ = _make_executor()
-        from cortex.config import CascadeRunStatus
+        from cortex.config.settings import CascadeRunStatus
         assert executor.status == CascadeRunStatus.IDLE
         assert executor.trajectory is None
 
@@ -889,11 +889,11 @@ class TestCascadeExecutor:
         executor, mock_llm = _make_executor()
         mock_llm.request_chat_completion.return_value = _make_mock_completion("done")
         executor.execute("test")
-        from cortex.config import CascadeRunStatus
+        from cortex.config.settings import CascadeRunStatus
         assert executor.status == CascadeRunStatus.IDLE
 
     def test_cannot_execute_while_running(self):
-        from cortex.config import CascadeRunStatus
+        from cortex.config.settings import CascadeRunStatus
         executor, _ = _make_executor()
         executor._status = CascadeRunStatus.RUNNING
         with pytest.raises(RuntimeError, match="already running"):
@@ -902,7 +902,7 @@ class TestCascadeExecutor:
     def test_cancellation_flag(self):
         """Calling cancel() sets the canceled flag."""
         executor, _ = _make_executor()
-        from cortex.config import CascadeRunStatus
+        from cortex.config.settings import CascadeRunStatus
         assert not executor._canceled
         executor.cancel()
         assert executor._canceled
@@ -945,7 +945,7 @@ class TestCascadeExecutor:
         executor, mock_llm = _make_executor()
         mock_llm.request_chat_completion.return_value = _make_mock_completion("text only")
         executor.execute("test")
-        from cortex.trajectory import TerminationReason
+        from cortex.state.trajectory import TerminationReason
         assert executor.trajectory.termination_reason == TerminationReason.NO_TOOL_CALL
 
     def test_llm_error_handled_gracefully(self):
@@ -957,7 +957,7 @@ class TestCascadeExecutor:
         assert isinstance(result, str)
         assert len(result) > 0
         assert "连接" in result
-        from cortex.config import CascadeRunStatus
+        from cortex.config.settings import CascadeRunStatus
         assert executor.status == CascadeRunStatus.IDLE  # recovers to idle
 
     def test_callbacks_called(self):
@@ -979,57 +979,57 @@ class TestCascadeExecutor:
         assert isinstance(result, str)
 
     def test_connection_error(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(ConnectionError("ConnectError: timed out"))
         assert "连接" in msg
 
     def test_all_connection_attempts_failed(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(Exception("All connection attempts failed"))
         assert "连接" in msg
 
     def test_rate_limit_error(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(Exception("rate limit exceeded"))
         assert "频率" in msg
 
     def test_429_error(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(Exception("HTTP 429 Too Many Requests"))
         assert "频率" in msg
 
     def test_auth_error_401(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(Exception("401 Unauthorized"))
         assert "Key" in msg or "无效" in msg
 
     def test_auth_error_invalid_key(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(Exception("Invalid API Key provided"))
         assert "Key" in msg
 
     def test_context_length_error(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(Exception("maximum context length exceeded"))
         assert "上下文" in msg
 
     def test_quota_error(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(Exception("insufficient quota"))
         assert "额度" in msg
 
     def test_vlm_error(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(Exception("not a VLM model"))
         assert "图片" in msg or "模型" in msg
 
     def test_generic_error_includes_original(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(Exception("something weird happened"))
         assert "something weird" in msg
 
     def test_402_billing_error(self):
-        from cortex.engine import _friendly_error_message
+        from cortex.core.engine import _friendly_error_message
         msg = _friendly_error_message(Exception("HTTP 402 Payment Required"))
         assert "额度" in msg
 
@@ -1040,12 +1040,12 @@ class TestCascadeExecutor:
 
 class TestGlobalSessionManager:
     def test_get_session_manager_returns_instance(self):
-        from cortex.session import get_session_manager
+        from cortex.state.session import get_session_manager
         mgr = get_session_manager()
         assert mgr is not None
 
     def test_get_session_manager_is_singleton(self):
-        from cortex.session import get_session_manager
+        from cortex.state.session import get_session_manager
         mgr1 = get_session_manager()
         mgr2 = get_session_manager()
         assert mgr1 is mgr2

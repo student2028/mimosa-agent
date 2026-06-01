@@ -2,7 +2,7 @@
 Tests for cortex/system_prompt.py — System prompt construction.
 """
 
-from cortex.system_prompt import build_system_prompt
+from cortex.prompt.system import build_system_prompt
 
 
 class TestBuildSystemPrompt:

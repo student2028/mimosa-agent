@@ -20,7 +20,7 @@ import pytest
 
 # ── Feature 3: LLM Message Types ──
 
-from cortex.context import truncate_messages, truncate_messages_async
+from cortex.llm.context_window import truncate_messages, truncate_messages_async
 from cortex.llm.message import ChatMessage, FunctionCall, Role, ToolCall
 
 
@@ -432,7 +432,7 @@ class TestCommandTools:
         assert "No shared terminal" in result.output
 
     def test_send_command_input_wrong_terminal_id(self):
-        from cortex.terminal import StatefulTerminal
+        from cortex.utils.terminal import StatefulTerminal
 
         term = StatefulTerminal(cwd="/tmp")
         try:
@@ -448,7 +448,7 @@ class TestCommandTools:
             term.terminate()
 
     def test_send_command_input_requires_input_when_not_terminating(self):
-        from cortex.terminal import StatefulTerminal
+        from cortex.utils.terminal import StatefulTerminal
 
         term = StatefulTerminal(cwd="/tmp")
         try:
@@ -465,7 +465,7 @@ class TestCommandTools:
 
     def test_send_command_input_interrupt_unlocks_run_command(self):
         """After timeout background, Terminate frees the PTY for new commands."""
-        from cortex.terminal import StatefulTerminal
+        from cortex.utils.terminal import StatefulTerminal
 
         term = StatefulTerminal(cwd="/tmp")
         try:
@@ -504,7 +504,7 @@ class TestCommandTools:
     def test_send_command_input_async_interrupt(self):
         import asyncio
 
-        from cortex.terminal import StatefulTerminal
+        from cortex.utils.terminal import StatefulTerminal
 
         term = StatefulTerminal(cwd="/tmp")
         try:
@@ -533,7 +533,7 @@ class TestCommandTools:
 
     def test_send_command_input_invoked_via_tool_registry_like_engine(self):
         """Engine uses tool_registry.get_handler(name).execute(...); this must work."""
-        from cortex.terminal import StatefulTerminal
+        from cortex.utils.terminal import StatefulTerminal
 
         # Imported later in this module (Feature 1 section); available at test runtime.
         registry = ToolRegistry()
@@ -785,7 +785,7 @@ class TestMemoryRuntimeWiring:
 
 # ── Feature 1: Trajectory ──
 
-from cortex.trajectory import (
+from cortex.state.trajectory import (
     CortexTrajectory, CortexTrajectoryStep, TerminationReason, TrajectoryType,
 )
 from cortex.tools.base import StepSource
@@ -1112,7 +1112,7 @@ class TestContextCompaction:
 
 # ── Feature 1: Config ──
 
-from cortex.config import (
+from cortex.config.settings import (
     AgentToolSet, CascadeConfig, CascadeRunStatus,
     CommandAutoExecution, HookAction, HookConfig, PlanMode,
 )
@@ -1208,7 +1208,7 @@ class TestConfig:
         assert dynamic.index("PROFILE") < dynamic.index("MODE") < dynamic.index("REQUEST")
 
     def test_final_system_prompt_override_skips_skills_memory_and_bridge(self, monkeypatch):
-        from cortex.engine import CascadeExecutor
+        from cortex.core.engine import CascadeExecutor
         from cortex.tools.registry import ToolRegistry
 
         class DummyMemoryManager:
@@ -1222,7 +1222,7 @@ class TestConfig:
                 return patched
 
         monkeypatch.setattr(
-            "cortex.skills.build_skills_prompt_section",
+            "cortex.extensions.skills.build_skills_prompt_section",
             lambda skills: "SKILLS_SECTION",
         )
 
@@ -1253,7 +1253,7 @@ class TestConfig:
         assert memory.called is False
 
     def test_final_system_prompt_override_async_skips_system_augmentations(self, monkeypatch):
-        from cortex.engine import CascadeExecutor
+        from cortex.core.engine import CascadeExecutor
         from cortex.tools.registry import ToolRegistry
 
         class DummyMemoryManager:
@@ -1265,7 +1265,7 @@ class TestConfig:
                 return messages
 
         monkeypatch.setattr(
-            "cortex.skills.build_skills_prompt_section",
+            "cortex.extensions.skills.build_skills_prompt_section",
             lambda skills: "SKILLS_SECTION",
         )
 
@@ -1331,7 +1331,7 @@ class TestConfig:
 
 # ── Feature 1: Engine (with mock LLM) ──
 
-from cortex.engine import CascadeExecutor, register_default_tools
+from cortex.core.engine import CascadeExecutor, register_default_tools
 from cortex.llm.client import CompletionResult, CompletionUsage, LLMClient
 
 
@@ -3179,10 +3179,10 @@ class TestEngine:
         assert "/tmp/err_messages.json" not in attempted_paths
 
     def test_execute_async_deep_copies_cleanup_config_snapshot(self, monkeypatch):
-        from cortex.config import CascadeConfig
-        from cortex.engine import CascadeExecutor
+        from cortex.config.settings import CascadeConfig
+        from cortex.core.engine import CascadeExecutor
         from cortex.tools.registry import ToolRegistry
-        from cortex.trajectory import TerminationReason
+        from cortex.state.trajectory import TerminationReason
 
         config = CascadeConfig()
         config.checkpoint_enabled = False
@@ -3225,10 +3225,10 @@ class TestEngine:
         assert captured["config"].feature_flags["CASCADE_ENABLE_AUTOMATED_MEMORIES"] is True
 
     def test_execute_async_resets_termination_reason_and_saves_checkpoint_before_loop(self, tmp_path, monkeypatch):
-        from cortex.config import CascadeConfig
-        from cortex.engine import CascadeExecutor
+        from cortex.config.settings import CascadeConfig
+        from cortex.core.engine import CascadeExecutor
         from cortex.tools.registry import ToolRegistry
-        from cortex.trajectory import CortexTrajectory, TrajectoryType, TerminationReason
+        from cortex.state.trajectory import CortexTrajectory, TrajectoryType, TerminationReason
 
         config = CascadeConfig()
         config.checkpoint_enabled = True

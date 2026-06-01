@@ -6,7 +6,7 @@ import os
 import pytest
 from pathlib import Path
 
-from cortex.skills import discover_skills, SkillMeta
+from cortex.extensions.skills import discover_skills, SkillMeta
 
 
 class TestDiscoverSkills:

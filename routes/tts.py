@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["tts"])
 
 # ── Constants ──
-from cortex.env import get_real_home
+from cortex.config.env import get_real_home
 VOICE_SKILL_DIR = get_real_home() / ".agents" / "skills" / "voiceskill"
 VOICE_IDS_FILE = VOICE_SKILL_DIR / "scripts" / "voiceids.txt"
 TTS_MODEL = "cosyvoice-v3.5-plus"

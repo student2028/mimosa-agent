@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from cortex.config import CascadeConfig
+from cortex.config.settings import CascadeConfig
 from cortex.memory.core_memory import CoreMemory
 from cortex.memory.manager import MemoryManager
 

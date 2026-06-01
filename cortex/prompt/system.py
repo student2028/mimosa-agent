@@ -7,7 +7,7 @@ import platform
 from datetime import datetime
 from typing import Any
 
-from cortex.prompt.context import collect_project_instructions, wrap_project_instructions_block
+from cortex.prompt.workspace import collect_project_instructions, wrap_project_instructions_block
 
 # Anthropic prompt caching: static rules block uses ephemeral cache_control.
 _CACHE_CONTROL_EPHEMERAL = {"type": "ephemeral"}

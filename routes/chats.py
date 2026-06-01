@@ -14,7 +14,7 @@ router = APIRouter(prefix="/v1/chats", tags=["chats"])
 
 
 def _get_db():
-    from cortex.db import get_db
+    from cortex.state.db import get_db
     return get_db()
 
 

@@ -69,7 +69,7 @@ async def update_notify_config(request: Request):
       "webhook_headers": { "Authorization": "Bearer xxx" }
     }
     """
-    from cortex.notify import WebhookChannel
+    from cortex.integrations.notify import WebhookChannel
 
     body = await request.json()
     webhook_url = str(body.get("webhook_url", "")).strip()

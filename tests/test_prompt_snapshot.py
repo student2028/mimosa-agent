@@ -1,6 +1,6 @@
 """Tests for disabled prompt snapshot compatibility stubs."""
 
-from cortex.prompt_snapshot import (
+from cortex.prompt.snapshot import (
     build_snapshot_payload,
     include_full_tools_in_snapshot,
     is_prompt_snapshot_enabled,

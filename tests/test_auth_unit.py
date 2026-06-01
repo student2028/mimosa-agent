@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from cortex.auth import load_or_create_auth_token, _AUTH_EXEMPT_PREFIXES, _AUTH_EXEMPT_EXACT
+from cortex.integrations.auth import load_or_create_auth_token, _AUTH_EXEMPT_PREFIXES, _AUTH_EXEMPT_EXACT
 
 
 class TestLoadOrCreateAuthToken:

@@ -6,7 +6,7 @@ import os
 import pytest
 from unittest.mock import patch
 
-from cortex.providers import init_providers, resolve_model_selection
+from cortex.extensions.providers import init_providers, resolve_model_selection
 
 
 class TestInitProviders:
@@ -139,12 +139,12 @@ class TestProviderModelUID:
     """Tests for the model UID generation."""
 
     def test_uid_format(self):
-        from cortex.providers import _provider_model_uid
+        from cortex.extensions.providers import _provider_model_uid
         assert _provider_model_uid("openai", "gpt-4o") == "openai_gpt-4o"
         assert _provider_model_uid("anthropic", "claude-3") == "anthropic_claude-3"
 
     def test_uid_with_special_chars(self):
-        from cortex.providers import _provider_model_uid
+        from cortex.extensions.providers import _provider_model_uid
         uid = _provider_model_uid("provider", "model/v2.1")
         assert uid == "provider_model/v2.1"
 
@@ -153,13 +153,13 @@ class TestDiscoverProviderNames:
     """Tests for auto-discovery of providers from env vars."""
 
     def test_active_provider_env(self):
-        from cortex.providers import _discover_provider_names
+        from cortex.extensions.providers import _discover_provider_names
         with patch.dict(os.environ, {"ACTIVE_PROVIDER": "custom", "CUSTOM_MODELS": "m1"}, clear=False):
             providers = _discover_provider_names()
             assert "custom" in providers
 
     def test_fallback_to_silicon(self):
-        from cortex.providers import _discover_provider_names
+        from cortex.extensions.providers import _discover_provider_names
         clean_env = {k: v for k, v in os.environ.items()
                      if not k.endswith(("_MODELS", "_API_BASE", "_API_KEY", "_DEFAULT_MODEL"))
                      and k != "ACTIVE_PROVIDER"}
@@ -174,7 +174,7 @@ class TestDiscoverProviderNames:
             "TESTX_DISABLED": "true",
         }
         with patch.dict(os.environ, env):
-            from cortex.providers import _load_provider_configs
+            from cortex.extensions.providers import _load_provider_configs
             configs = _load_provider_configs()
             provider_names = [c["provider"] for c in configs]
             assert "testx" not in provider_names

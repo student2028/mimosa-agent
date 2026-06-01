@@ -26,7 +26,6 @@ mcp==1.24.0
 
 # ── Utilities ──
 python-dotenv==1.2.1
-croniter==6.2.2
 pexpect==4.8.0
 json-repair==0.58.5
 sse-starlette==3.0.4
@@ -36,17 +35,9 @@ pytest>=8.0
 pytest-asyncio>=0.23.0
 # Faker
 
-# ── Browser Automation (optional) ──
-playwright>=1.52.0
-playwright-stealth>=1.0.6
-readability-lxml>=0.8.1
-markdownify>=1.0.1
-
 # ── AST Security Guard (optional but recommended) ──
 tree-sitter>=0.24.0
 tree-sitter-bash>=0.23.0
-
-browser-cookie3==0.20.1
 
 # ── Mac OS Native Computer Use (macOS only) ──
 pyobjc-framework-Quartz>=10.1; sys_platform == 'darwin'

@@ -3,7 +3,7 @@ import logging
 import re
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, FileResponse
 
 logger = logging.getLogger(__name__)
@@ -166,3 +166,50 @@ async def download_apk():
         filename="mimosa-app-release.apk",
         media_type="application/vnd.android.package-archive",
     )
+
+
+def _load_app_config() -> dict:
+    """Load app configuration for mobile clients."""
+    import os
+
+    cortex_dir = _get_cortex_dir()
+    config_file = cortex_dir / "app_config.json"
+    defaults = {
+        "min_version": "1.0.0",
+        "latest_version": "1.0.0",
+        "update_url": "",
+        "announcement": "",
+        "server_url": os.environ.get("CORTEX_PUBLIC_BASE_URL", "").strip().rstrip("/"),
+        "features": {
+            "tts_enabled": True,
+            "schedule_enabled": True,
+        },
+    }
+    if config_file.exists():
+        try:
+            saved = json.loads(config_file.read_text("utf-8"))
+            defaults.update(saved)
+        except (OSError, json.JSONDecodeError):
+            pass
+    return defaults
+
+
+@router.get("/config", tags=["config"])
+async def get_app_config():
+    """Return mobile client configuration (no auth required)."""
+    return _load_app_config()
+
+
+@router.put("/config", tags=["config"])
+async def update_app_config(request: Request):
+    """Update mobile client configuration."""
+    body = await request.json()
+    config = _load_app_config()
+    config.update(body)
+    cortex_dir = _get_cortex_dir()
+    cortex_dir.mkdir(parents=True, exist_ok=True)
+    (cortex_dir / "app_config.json").write_text(
+        json.dumps(config, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return config

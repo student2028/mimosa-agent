@@ -8,13 +8,15 @@ import json
 from typing import Any, Callable
 from pathlib import Path
 
-from cortex.engine import CascadeExecutor, register_default_tools, register_mcp_tools
+from cortex.core.engine import CascadeExecutor
+from cortex.core.registration import register_default_tools, register_mcp_tools
 from cortex.memory.runtime import build_memory_manager
 from cortex.tools.registry import ToolRegistry
-from cortex.trajectory import CortexTrajectoryStep, CortexTrajectory
-from cortex.constants import SSEEvent
-from cortex.session import get_session_manager, CascadeRunState
-from cortex.config import CascadeConfig
+from cortex.state.trajectory import CortexTrajectoryStep, CortexTrajectory
+from cortex.config.constants import BuiltinTool, SSEEvent
+from cortex.state.session import get_session_manager, CascadeRunState
+from cortex.config.settings import CascadeConfig
+from cortex.streaming.deps import RunnerDeps
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +77,10 @@ class StreamingAgentRunner:
         mode: str = "code",
         public_base_url: str = "",
         workdir: str = "",
+        deps: RunnerDeps | None = None,
     ):
         self.model = model
+        self._deps = deps or RunnerDeps()
         self.mode = _normalize_chat_mode(mode)
         self.cascade_id = cascade_id
         self.system_prompt_append = system_prompt_append.strip()
@@ -197,10 +201,9 @@ class StreamingAgentRunner:
 
     def _apply_request_prompt_context(self, config: CascadeConfig) -> None:
         """Apply global and request-scoped system prompt append sections."""
-        import server
         prompt_parts: list[str] = []
-        if server._global_rules:
-            prompt_parts.append(f"<user_rules>\n{server._global_rules}\n</user_rules>")
+        if self._deps.global_rules:
+            prompt_parts.append(f"<user_rules>\n{self._deps.global_rules}\n</user_rules>")
         if self.system_prompt_append:
             prompt_parts.append(self.system_prompt_append)
         config.prompt.system_prompt_append = "\n\n".join(prompt_parts) if prompt_parts else None
@@ -215,7 +218,6 @@ class StreamingAgentRunner:
         Profile is cached on this runner instance to avoid repeated file I/O
         within the same turn.
         """
-        import server
         effective_allowed_tools = self.allowed_tools
         effective_skills = self.skills
         prompt_cfg = getattr(config, "prompt", None)
@@ -229,7 +231,7 @@ class StreamingAgentRunner:
             cached_agent_id = getattr(self, "_cached_profile_agent_id", None)
             if cached_agent_id != session.agent_id:
                 try:
-                    self._cached_profile = server._get_agent_profile(session.agent_id)
+                    self._cached_profile = self._deps.get_agent_profile(session.agent_id)
                     self._cached_profile_agent_id = session.agent_id
                 except (OSError, json.JSONDecodeError, KeyError) as e:
                     logger.warning(
@@ -275,8 +277,8 @@ class StreamingAgentRunner:
         # servers' tools would otherwise be blocked because their names aren't 
         # in the static JSON profile).
         mcp_tool_names = []
-        if server._mcp_manager:
-            mcp_tool_names = [t.name for t in server._mcp_manager.get_all_tools()]
+        if self._deps.mcp_manager:
+            mcp_tool_names = [t.name for t in self._deps.mcp_manager.get_all_tools()]
 
         # Reset first so stale values from previous turns don't linger
         config.allowed_tools = set(effective_allowed_tools) if effective_allowed_tools else set()
@@ -342,14 +344,14 @@ class StreamingAgentRunner:
 
     def _build_executor(self, session) -> CascadeExecutor:
         """Create a fresh executor for a session."""
-        import server
+        deps = self._deps
         config = CascadeConfig()
         import os
         if os.environ.get("LLM_MAX_INVOCATIONS"):
             config.max_invocations = int(os.environ["LLM_MAX_INVOCATIONS"])
-        model_cfg = server._resolve_model_selection(self.model)
-        config.api_key = model_cfg["api_key"] or server.DEFAULT_API_KEY
-        config.api_base = model_cfg["api_base"] or server.DEFAULT_API_BASE
+        model_cfg = deps.resolve_model_selection(self.model)
+        config.api_key = model_cfg["api_key"] or deps.default_api_key
+        config.api_base = model_cfg["api_base"] or deps.default_api_base
         config.model = model_cfg["raw_model"]
         config.mode = self.mode
         _default_workspace = Path.home() / "code"
@@ -358,14 +360,14 @@ class StreamingAgentRunner:
         config.checkpoint_enabled = True
         config.checkpoint_dir = self.storage_scope.get(
             "checkpoint_dir",
-            str(server.CORTEX_DIR / "checkpoints"),
+            str(deps.cortex_dir / "checkpoints"),
         )
         config.temperature = 0.0
         config.utility_model = os.environ.get("UTILITY_MODEL", "")
         # 支持 UTILITY_PROVIDER 指向不同的 provider
         utility_provider = os.environ.get("UTILITY_PROVIDER", "").strip().lower()
         if utility_provider:
-            u_cfg = server._provider_cfg_map.get(utility_provider, {})
+            u_cfg = deps.provider_cfg_map.get(utility_provider, {})
             config.utility_api_base = u_cfg.get("api_base", "")
             config.utility_api_key = u_cfg.get("api_key", "")
         config.session_id = session.cascade_id
@@ -377,17 +379,17 @@ class StreamingAgentRunner:
 
         config.memory_file = self.storage_scope.get(
             "memory_dir",
-            str(server.CORTEX_DIR / "memories"),
+            str(deps.cortex_dir / "memories"),
         )
         config.core_memory_file = self.storage_scope.get(
             "core_memory_file",
-            str(server.CORTEX_DIR / "core_memory.json"),
+            str(deps.cortex_dir / "core_memory.json"),
         )
         mem_manager = build_memory_manager(config)
 
         reg = ToolRegistry()
         register_default_tools(reg)
-        register_mcp_tools(reg, server._mcp_manager)
+        register_mcp_tools(reg, deps.mcp_manager)
         executor = CascadeExecutor(
             config=config,
             tool_registry=reg,
@@ -407,7 +409,7 @@ class StreamingAgentRunner:
         session.executor = executor
         session.config = config
         # Inject notification manager for NotifyUserTool
-        executor._execution_context.metadata["notification_manager"] = server._notification_manager
+        executor._execution_context.metadata["notification_manager"] = deps.notification_manager
         executor._execution_context.metadata["cascade_session"] = session
         # Tools can push live SSE via the same path as LLM chunks.
         executor._execution_context.metadata["sse_emit"] = self._emit
@@ -420,7 +422,7 @@ class StreamingAgentRunner:
         timeout_s: float = 4.0,
     ) -> bool:
         """Wait for a reused executor to fully leave its previous turn."""
-        from cortex.config import CascadeRunStatus
+        from cortex.config.settings import CascadeRunStatus
 
         if executor is None:
             return True
@@ -455,7 +457,7 @@ class StreamingAgentRunner:
         is guarded in ``_run()`` to skip ``finish_session()`` when it
         has been superseded, so concurrent tail cleanup is safe.
         """
-        from cortex.config import CascadeRunStatus
+        from cortex.config.settings import CascadeRunStatus
 
         waited = 0.0
         while waited < timeout_s:
@@ -477,7 +479,7 @@ class StreamingAgentRunner:
 
     async def _cleanup_previous_turn(self, sm, session) -> None:
         """Ensure a reused session is genuinely idle before starting a new turn."""
-        from cortex.config import CascadeRunStatus
+        from cortex.config.settings import CascadeRunStatus
 
         executor = session.executor
         executor_status = (
@@ -550,8 +552,8 @@ class StreamingAgentRunner:
 
     async def _prepare_session_and_executor(self):
         """Get a session, enforce single active turn, and return its executor."""
-        import server
-        sm = server.get_session_manager(checkpoint_dir=str(server.CORTEX_DIR / "checkpoints"))
+        deps = self._deps
+        sm = deps.session_manager(checkpoint_dir=str(deps.cortex_dir / "checkpoints"))
         session = sm.get_or_create(
             cascade_id=self.cascade_id,
             mode=self.mode,
@@ -594,7 +596,7 @@ class StreamingAgentRunner:
         session.runtime_context = runtime_context
         sm.persist_session(session)
 
-        from cortex.config import CascadeRunStatus
+        from cortex.config.settings import CascadeRunStatus
 
         executor_status = (
             getattr(session.executor, "status", CascadeRunStatus.IDLE)
@@ -638,7 +640,7 @@ class StreamingAgentRunner:
             if self.history_messages:
                 # Ensure trajectory exists (normally lazy-created in execute_async)
                 if executor._trajectory is None:
-                    from cortex.trajectory import CortexTrajectory, TrajectoryType
+                    from cortex.state.trajectory import CortexTrajectory, TrajectoryType
                     executor._trajectory = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
                 
                 # Check gate: only seed if the trajectory is effectively 'empty'
@@ -648,15 +650,16 @@ class StreamingAgentRunner:
                     logger.debug("Skipped seeding frontend history_msgs because trajectory already has %d restored steps", len(executor._trajectory.steps))
         else:
             executor = session.executor
-            model_cfg = server._resolve_model_selection(self.model)
+            deps = self._deps
+            model_cfg = deps.resolve_model_selection(self.model)
             if (
                 model_cfg["raw_model"] != executor.config.model
-                or (model_cfg["api_key"] or server.DEFAULT_API_KEY) != executor.config.api_key
-                or (model_cfg["api_base"] or server.DEFAULT_API_BASE) != executor.config.api_base
+                or (model_cfg["api_key"] or deps.default_api_key) != executor.config.api_key
+                or (model_cfg["api_base"] or deps.default_api_base) != executor.config.api_base
             ):
                 executor.config.model = model_cfg["raw_model"]
-                executor.config.api_key = model_cfg["api_key"] or server.DEFAULT_API_KEY
-                executor.config.api_base = model_cfg["api_base"] or server.DEFAULT_API_BASE
+                executor.config.api_key = model_cfg["api_key"] or deps.default_api_key
+                executor.config.api_base = model_cfg["api_base"] or deps.default_api_base
                 executor.llm_client = executor._create_llm_client()
             self._apply_request_prompt_context(executor.config)
             self._apply_profile_config(executor.config, session)  # ← every turn
@@ -664,7 +667,7 @@ class StreamingAgentRunner:
 
         # Ensure notification manager is always available (both new & reused paths)
         if "notification_manager" not in executor._execution_context.metadata:
-            executor._execution_context.metadata["notification_manager"] = server._notification_manager
+            executor._execution_context.metadata["notification_manager"] = self._deps.notification_manager
         executor._execution_context.metadata["cascade_session"] = session
         executor._execution_context.metadata["sse_emit"] = self._emit
 
@@ -702,7 +705,7 @@ class StreamingAgentRunner:
             exec_task.add_done_callback(_drain_background_result)
 
             # Concurrently watch for executor going IDLE.
-            from cortex.config import CascadeRunStatus
+            from cortex.config.settings import CascadeRunStatus
 
             async def _watch_idle():
                 while not exec_task.done():
@@ -852,9 +855,3 @@ class StreamingAgentRunner:
                 "cache_read": getattr(result.usage, 'cache_read_tokens', 0) or 0,
                 "cache_write": getattr(result.usage, 'cache_creation_tokens', 0) or 0,
             })
-
-
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# FastAPI App
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-

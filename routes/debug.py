@@ -13,7 +13,7 @@ router = APIRouter(tags=["debug"])
 
 
 def _get_session_manager():
-    from cortex.session import get_session_manager
+    from cortex.state.session import get_session_manager
     return get_session_manager()
 
 

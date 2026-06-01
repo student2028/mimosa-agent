@@ -354,75 +354,24 @@ class ReadUrlContentTool(Tool):
             "required": ["Url"],
         }
 
-    @staticmethod
-    def _html_to_markdown(html: str) -> str:
-        """Convert HTML to clean markdown, preserving structure."""
-        # Remove unwanted blocks
-        text = re.sub(r'<script[^>]*>.*?</script>', '', html, flags=re.DOTALL)
-        text = re.sub(r'<style[^>]*>.*?</style>', '', text, flags=re.DOTALL)
-        text = re.sub(r'<nav[^>]*>.*?</nav>', '', text, flags=re.DOTALL)
-        text = re.sub(r'<footer[^>]*>.*?</footer>', '', text, flags=re.DOTALL)
-        text = re.sub(r'<!--.*?-->', '', text, flags=re.DOTALL)
-
-        # Convert headings
-        for i in range(1, 7):
-            text = re.sub(rf'<h{i}[^>]*>(.*?)</h{i}>', rf'\n{"#" * i} \1\n', text, flags=re.DOTALL)
-
-        # Convert links
-        text = re.sub(r'<a[^>]*href="([^"]*?)"[^>]*>(.*?)</a>', r'[\2](\1)', text, flags=re.DOTALL)
-
-        # Convert emphasis
-        text = re.sub(r'<(strong|b)>(.*?)</\1>', r'**\2**', text, flags=re.DOTALL)
-        text = re.sub(r'<(em|i)>(.*?)</\1>', r'*\2*', text, flags=re.DOTALL)
-
-        # Convert code blocks
-        text = re.sub(r'<pre[^>]*><code[^>]*>(.*?)</code></pre>', r'\n```\n\1\n```\n', text, flags=re.DOTALL)
-        text = re.sub(r'<code>(.*?)</code>', r'`\1`', text, flags=re.DOTALL)
-
-        # Convert lists
-        text = re.sub(r'<li[^>]*>(.*?)</li>', r'\n- \1', text, flags=re.DOTALL)
-        text = re.sub(r'<[uo]l[^>]*>', '', text)
-        text = re.sub(r'</[uo]l>', '', text)
-
-        # Convert paragraphs and line breaks
-        text = re.sub(r'<br\s*/?>', '\n', text)
-        text = re.sub(r'<p[^>]*>(.*?)</p>', r'\n\1\n', text, flags=re.DOTALL)
-        text = re.sub(r'<div[^>]*>(.*?)</div>', r'\n\1\n', text, flags=re.DOTALL)
-
-        # Strip remaining tags
-        text = re.sub(r'<[^>]+>', '', text)
-
-        # Decode HTML entities
-        text = text.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
-        text = text.replace('&quot;', '"').replace('&#39;', "'").replace('&nbsp;', ' ')
-
-        # Clean up whitespace
-        text = re.sub(r'\n{3,}', '\n\n', text)
-        text = re.sub(r' {2,}', ' ', text)
-        return text.strip()
-
     def execute(self, arguments: dict[str, Any], context: ExecutionContext) -> StepResult:
         url = arguments.get("Url") or arguments.get("url", "")
         if not url:
             return StepResult.error_result("Url is required", StepType.READ_URL_CONTENT)
 
         try:
+            jina_url = f"https://r.jina.ai/{url}"
             cmd = [
                 "curl", "-sL", "-m", "15", "--compressed",
                 "-H", "User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                "-H", "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "-H", "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
-                url
+                "-H", "X-Return-Format: markdown",
+                jina_url
             ]
             result = subprocess.run(cmd, capture_output=True, timeout=20)
-            # Detect charset from content-type or HTML meta, then decode
             raw = result.stdout
-            content = raw.decode("utf-8", errors="replace")
+            markdown = raw.decode("utf-8", errors="replace")
 
-            # Convert HTML to markdown (mirrors ReadUrlContentStringConverter markdownChunk)
-            markdown = self._html_to_markdown(content)
-
-            if not markdown:
+            if not markdown or result.returncode != 0:
                 return StepResult(output=f"No content retrieved from {url}", step_type=StepType.READ_URL_CONTENT)
 
             # Chunk if too large (Cortex uses markdownChunk splitting)
@@ -463,23 +412,22 @@ class ReadUrlContentTool(Tool):
             return StepResult.error_result("Url is required", StepType.READ_URL_CONTENT)
 
         try:
+            jina_url = f"https://r.jina.ai/{url}"
             proc = await asyncio.create_subprocess_exec(
                 "curl",
                 "-sL",
                 "-m", "15",
                 "--compressed",
                 "-H", "User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                "-H", "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "-H", "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8",
-                url,
+                "-H", "X-Return-Format: markdown",
+                jina_url,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
             stdout, _stderr = await asyncio.wait_for(proc.communicate(), timeout=20)
-            content = stdout.decode("utf-8", errors="replace")
+            markdown = stdout.decode("utf-8", errors="replace")
 
-            markdown = self._html_to_markdown(content)
-            if not markdown:
+            if not markdown or proc.returncode != 0:
                 return StepResult(
                     output=f"No content retrieved from {url}",
                     step_type=StepType.READ_URL_CONTENT,

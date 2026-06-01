@@ -6,7 +6,7 @@ import threading
 import time
 import pytest
 
-from cortex.session import CascadeRunState, CascadeSession, SessionManager
+from cortex.state.session import CascadeRunState, CascadeSession, SessionManager
 
 
 # ── CascadeRunState state machine ────────────────────────────────────

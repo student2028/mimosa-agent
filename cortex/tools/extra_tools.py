@@ -1076,7 +1076,7 @@ class CreateSkillTool(Tool):
             return StepResult.error_result(f"Failed to generate YAML frontmatter: {e}", StepType.CREATE_SKILL)
 
         # Write to ~/.agents/skills/{name}/
-        from cortex.env import get_real_home
+        from cortex.config.env import get_real_home
         skills_dir = get_real_home() / ".agents" / "skills" / safe_name
         skill_md = skills_dir / "SKILL.md"
         overwrite = arguments.get("Overwrite", False)
@@ -1216,7 +1216,7 @@ class NotifyUserTool(Tool):
 
         # Fallback: desktop-only notification via osascript
         try:
-            from cortex.notify import _sanitize_applescript_string
+            from cortex.integrations.notify import _sanitize_applescript_string
             safe_title = _sanitize_applescript_string(title[:100])
             safe_body = _sanitize_applescript_string(body[:200])
             script = (

@@ -14,11 +14,11 @@ import logging
 import threading
 from typing import Any, TYPE_CHECKING
 
-from cortex.mcp_manager import MCPToolError
+from cortex.extensions.mcp_manager import MCPToolError
 from cortex.tools.base import ExecutionContext, StepResult, StepType, Tool
 
 if TYPE_CHECKING:
-    from cortex.mcp_manager import MCPManager, MCPToolInfo
+    from cortex.extensions.mcp_manager import MCPManager, MCPToolInfo
 
 logger = logging.getLogger(__name__)
 

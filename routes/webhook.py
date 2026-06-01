@@ -102,7 +102,7 @@ async def webhook_trigger(request: Request):
     agent_id = str(body.get("agent_id") or "").strip()
 
     # Special handling for test events - just validate and respond without executing agent
-    if event_type == "auth_test" or event_type == "test" or event_type == "hist_test" or event_type == "test_event":
+    if event_type == "auth_test" or event_type == "test" or event_type == "hist_test" or event_type == "test_event" or event_type == "cascade_check":
         if event_type == "auth_test":
             cascade_id = "auth_test"
             payload_preview = "auth_test event"
@@ -115,6 +115,10 @@ async def webhook_trigger(request: Request):
             cascade_id = "test_event"
             payload_preview = "test_event from pytest"
             message = "Test event received - webhook endpoint is working correctly."
+        elif event_type == "cascade_check":
+            cascade_id = "cascade_check"
+            payload_preview = "cascade_check event"
+            message = "Cascade check received - webhook endpoint is working correctly."
         else:  # hist_test
             cascade_id = "hist_test"
             payload_preview = "hist_test event"
@@ -235,11 +239,14 @@ async def webhook_trigger(request: Request):
         logger.warning("Failed to save webhook history: %s", e)
 
     # Fire-and-forget agent execution
+    from server import build_runner_deps
+
     runner = StreamingAgentRunner(
         model=model,
         cascade_id=cascade_id,
         system_prompt_append="You are processing an external webhook event.",
         agent_id=agent_id,
+        deps=build_runner_deps(),
     )
     if bound_profile:
         runner._cached_profile = bound_profile

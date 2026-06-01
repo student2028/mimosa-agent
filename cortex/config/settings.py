@@ -227,60 +227,10 @@ class CascadeConfig:
         return self.feature_flags.get(flag, False)
 
     def get_effective_system_prompt(self, *, mode_prompt: str | None = None) -> str | list:
-        """Build the effective system prompt with overrides applied.
+        """Build the effective system prompt with overrides applied."""
+        from cortex.prompt.assembly import get_effective_system_prompt as _assemble
 
-        Returns a string for maximum compatibility, or a list of content blocks
-        when ``CORTEX_PROMPT_CACHING`` is enabled and the default prompt builder
-        returns cached blocks (Anthropic prompt caching).
-        """
-        use_cache = self.is_feature_enabled("CORTEX_PROMPT_CACHING")
-        mode_prompt = (mode_prompt or "").strip() or None
-
-        def _compose_string(base: str) -> str:
-            parts: list[str] = []
-            if self.prompt.system_prompt_prepend:
-                parts.append(self.prompt.system_prompt_prepend)
-            parts.append(base)
-            if self.prompt.persona_prompt:
-                parts.append(self.prompt.persona_prompt)
-            if mode_prompt:
-                parts.append(mode_prompt)
-            if self.prompt.system_prompt_append:
-                parts.append(self.prompt.system_prompt_append)
-            return "\n\n".join(parts)
-
-        if self.prompt.system_prompt_override is not None:
-            if self.prompt.system_prompt_override_is_final:
-                return self.prompt.system_prompt_override
-
-            return _compose_string(self.prompt.system_prompt_override)
-
-        # Fully custom base prompt: keep a single string (no cache split).
-        if self.prompt.system_prompt:
-            return _compose_string(self.prompt.system_prompt)
-
-        built = self._default_system_prompt(use_prompt_caching=use_cache)
-
-        if not use_cache or isinstance(built, str):
-            return _compose_string(built)
-
-        # built is list[dict]: [cached core, dynamic sections...]
-        blocks: list[dict] = [built[0]]
-        dynamic_parts: list[str] = []
-        if self.prompt.system_prompt_prepend:
-            dynamic_parts.append(self.prompt.system_prompt_prepend)
-        for part in built[1:]:
-            if isinstance(part, dict) and part.get("text"):
-                dynamic_parts.append(part["text"])
-        if self.prompt.persona_prompt:
-            dynamic_parts.append(self.prompt.persona_prompt)
-        if mode_prompt:
-            dynamic_parts.append(mode_prompt)
-        if self.prompt.system_prompt_append:
-            dynamic_parts.append(self.prompt.system_prompt_append)
-        if dynamic_parts:
-            blocks.append({"type": "text", "text": "\n\n".join(dynamic_parts)})
-        return blocks
+        return _assemble(self, mode_prompt=mode_prompt)
 
     def fire_hook(self, action: HookAction, context: dict | None = None) -> bool:
         """
@@ -299,18 +249,6 @@ class CascadeConfig:
                     logger.warning("Hook %s raised, blocking action (fail-closed): %s", action.value, e)
                     return False
         return True
-
-    def _default_system_prompt(self, *, use_prompt_caching: bool = False) -> str | list:
-        """Default system prompt matching core patterns from the core engine."""
-        from cortex.system_prompt import build_system_prompt
-
-        pub = (self.public_base_url or "").strip()
-        return build_system_prompt(
-            workspace_paths=self.workspace_paths,
-            workdir=self.workdir,
-            use_prompt_caching=use_prompt_caching,
-            public_base_url=pub or None,
-        )
 
     @classmethod
     def from_env(cls) -> CascadeConfig:

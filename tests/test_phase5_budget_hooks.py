@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from cortex.config import CascadeConfig
-from cortex.engine import CascadeExecutor, register_default_tools
-from cortex.hooks import format_hook_block_message, resolve_stop_hook_path, run_stop_hook
+from cortex.config.settings import CascadeConfig
+from cortex.core.engine import CascadeExecutor, register_default_tools
+from cortex.extensions.hooks import format_hook_block_message, resolve_stop_hook_path, run_stop_hook
 from cortex.llm.budget import (
     TOKEN_BUDGET_SYSTEM_INSTRUCTION,
     append_marathon_budget_to_messages,
@@ -17,7 +17,7 @@ from cortex.llm.budget import (
 from cortex.llm.client import CompletionResult, CompletionUsage, LLMClient
 from cortex.llm.message import ChatMessage, ToolCall
 from cortex.tools.registry import ToolRegistry
-from cortex.trajectory import TerminationReason
+from cortex.state.trajectory import TerminationReason
 
 
 class SeqMockLLM(LLMClient):

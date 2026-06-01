@@ -1,7 +1,7 @@
 """Structured JSON logging for production, human-readable for development.
 
 Usage:
-    from cortex.log_config import setup_logging
+    from cortex.config.log_config import setup_logging
     setup_logging(json_mode=True)  # production
     setup_logging(json_mode=False) # development (default)
 """

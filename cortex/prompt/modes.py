@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 from enum import Enum
 
-from cortex.prompt.context import get_git_snapshot, resolve_git_workspace
+from cortex.prompt.workspace import get_git_snapshot, resolve_git_workspace
 from cortex.prompt.sections import PromptProfile
 
 logger = logging.getLogger(__name__)

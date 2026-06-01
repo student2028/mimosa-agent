@@ -103,7 +103,7 @@ class TestTokenGeneration:
 
     def test_load_or_create_reads_existing_file(self, tmp_dir):
         """If auth_token file exists, it should be read."""
-        from cortex.auth import load_or_create_auth_token
+        from cortex.integrations.auth import load_or_create_auth_token
         token_file = tmp_dir / "auth_token"
         token_file.write_text("my-fixed-token", encoding="utf-8")
 
@@ -114,7 +114,7 @@ class TestTokenGeneration:
 
     def test_env_var_takes_priority(self, tmp_dir):
         """CORTEX_API_KEY should override file-based token."""
-        from cortex.auth import load_or_create_auth_token
+        from cortex.integrations.auth import load_or_create_auth_token
         token_file = tmp_dir / "auth_token"
         token_file.write_text("file-token", encoding="utf-8")
 
@@ -124,7 +124,7 @@ class TestTokenGeneration:
 
     def test_empty_file_triggers_regeneration(self, tmp_dir):
         """If auth_token file is empty, a new token should be generated."""
-        from cortex.auth import load_or_create_auth_token
+        from cortex.integrations.auth import load_or_create_auth_token
         token_file = tmp_dir / "auth_token"
         token_file.write_text("", encoding="utf-8")
 
@@ -136,7 +136,7 @@ class TestTokenGeneration:
 
     def test_whitespace_only_env_var_ignored(self, tmp_dir):
         """CORTEX_API_KEY with only whitespace should be ignored."""
-        from cortex.auth import load_or_create_auth_token
+        from cortex.integrations.auth import load_or_create_auth_token
         token_file = tmp_dir / "auth_token"
         token_file.write_text("file-token", encoding="utf-8")
 
@@ -642,7 +642,7 @@ class TestSecurityEdgeCases:
 
     def test_hmac_timing_safety(self, token):
         """Verify that hmac.compare_digest is used (constant time)."""
-        from cortex.auth import BearerTokenMiddleware
+        from cortex.integrations.auth import BearerTokenMiddleware
         import inspect
         src = inspect.getsource(BearerTokenMiddleware.dispatch)
         assert "hmac.compare_digest" in src, "Must use hmac.compare_digest"

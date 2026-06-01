@@ -45,7 +45,7 @@ class AutoRecoveryManager:
             hours_limit: Only recover sessions active within this time window.
         """
         try:
-            from cortex.trajectory import TerminationReason
+            from cortex.state.trajectory import TerminationReason
             from server import _resolve_model_selection, DEFAULT_API_KEY, DEFAULT_API_BASE, _notification_manager
             
             # Create a dynamic subclass so we inherit all robust parsing/Markdown logic

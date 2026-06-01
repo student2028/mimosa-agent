@@ -6,7 +6,7 @@ if this baseline is good but the agent is not, the gap is architecture (tools,
 system prompt, compaction, etc.), not the model endpoint.
 
 Loads `.env` from the repo root (same as server). Model and credentials follow
-`cortex.providers`: `ACTIVE_PROVIDER`, `{PROVIDER}_API_BASE`, `{PROVIDER}_API_KEY`,
+`cortex.extensions.providers`: `ACTIVE_PROVIDER`, `{PROVIDER}_API_BASE`, `{PROVIDER}_API_KEY`,
 `{PROVIDER}_MODELS`, etc.
 
 CLI examples::
@@ -84,7 +84,7 @@ def resolve_benchmark_client() -> tuple[str, str, str]:
     _load_env()
     os.chdir(_REPO_ROOT)
 
-    from cortex.providers import init_providers, resolve_model_selection
+    from cortex.extensions.providers import init_providers, resolve_model_selection
 
     (
         _provider_cfgs,

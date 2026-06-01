@@ -2,7 +2,7 @@
 Tests for cortex/constants.py — Centralized constants.
 """
 
-from cortex.constants import SSEEvent, BuiltinTool, AgentMode
+from cortex.config.constants import SSEEvent, BuiltinTool, AgentMode
 
 
 class TestSSEEvent:

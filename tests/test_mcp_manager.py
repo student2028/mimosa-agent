@@ -7,7 +7,7 @@ import pytest
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-from cortex.mcp_manager import MCPManager
+from cortex.extensions.mcp_manager import MCPManager
 
 
 class TestMCPManagerInit:

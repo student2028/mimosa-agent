@@ -4,7 +4,7 @@ Tests for cortex/config.py — CascadeConfig, enums, and configuration logic.
 
 import pytest
 
-from cortex.config import (
+from cortex.config.settings import (
     CascadeConfig,
     CascadeRunStatus,
     AgentToolSet,
