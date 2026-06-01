@@ -162,7 +162,7 @@ class WebhookChannel(NotificationChannel):
                 status = response.status
                 logger.info("Webhook notification sent to %s: HTTP %s", self._url, status)
                 return status < 400
-        except (OSError, ConnectionError, TimeoutError) as e:
+        except (OSError, ConnectionError, TimeoutError, urllib.error.HTTPError) as e:
             logger.warning("Webhook notification failed: %s", e)
             return False
 

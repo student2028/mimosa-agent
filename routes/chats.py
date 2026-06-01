@@ -8,14 +8,16 @@ import logging
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from routes.deps import mimosa
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/chats", tags=["chats"])
 
 
-def _get_db():
-    from cortex.state.db import get_db
-    return get_db()
+def _get_db(request: Request):
+    """Return the shared CortexDB from bootstrap MimosaState."""
+    return mimosa(request).cortex_db
 
 
 def _to_camel(chat: dict) -> dict:
@@ -32,17 +34,17 @@ def _to_camel(chat: dict) -> dict:
 
 
 @router.get("")
-async def list_chats():
+async def list_chats(request: Request):
     """List all chats (metadata only, no messages)."""
-    db = _get_db()
+    db = _get_db(request)
     chats = db.list_chats()
     return {"chats": [_to_camel(c) for c in chats]}
 
 
 @router.get("/{chat_id}")
-async def get_chat(chat_id: str):
+async def get_chat(chat_id: str, request: Request):
     """Get a single chat with messages."""
-    db = _get_db()
+    db = _get_db(request)
     chat = db.get_chat(chat_id)
     if not chat:
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -65,7 +67,7 @@ async def create_chat(request: Request):
         "created_at": body.get("createdAt", now),
         "updated_at": body.get("updatedAt", now),
     }
-    db = _get_db()
+    db = _get_db(request)
     db.upsert_chat(chat_id, meta)
     return {"ok": True, "id": chat_id}
 
@@ -74,7 +76,7 @@ async def create_chat(request: Request):
 async def update_chat(chat_id: str, request: Request):
     """Update chat metadata and/or messages."""
     body = await request.json()
-    db = _get_db()
+    db = _get_db(request)
 
     now = time.time()
     meta = {
@@ -96,9 +98,9 @@ async def update_chat(chat_id: str, request: Request):
 
 
 @router.delete("/{chat_id}")
-async def delete_chat(chat_id: str):
+async def delete_chat(chat_id: str, request: Request):
     """Delete a chat and its messages."""
-    db = _get_db()
+    db = _get_db(request)
     deleted = db.delete_chat(chat_id)
     if not deleted:
         return JSONResponse({"error": "not found"}, status_code=404)

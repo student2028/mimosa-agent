@@ -578,8 +578,9 @@ class TestSessionMetadataPersistence:
         from cortex.state.session import SessionManager
         from cortex.state.trajectory import CortexTrajectory, TrajectoryType
         from server import StreamingAgentRunner
-
-        manager = SessionManager(checkpoint_dir=str(tmp_path))
+        from cortex.state.db import CortexDB
+        db = CortexDB(str(tmp_path / "cortex.db"))
+        manager = SessionManager(db=db, checkpoint_dir=str(tmp_path))
         session = manager.create_session(
             cascade_id="persist-meta-1",
             mode="code",
@@ -643,7 +644,8 @@ class TestSessionMetadataPersistence:
         if manager._db is not None:
             manager._db.close()
 
-        restored_manager = SessionManager(checkpoint_dir=str(tmp_path))
+        restored_db = CortexDB(str(tmp_path / "cortex.db"))
+        restored_manager = SessionManager(db=restored_db, checkpoint_dir=str(tmp_path))
         restored = restored_manager.get_or_create("persist-meta-1")
         assert restored.model == "new-model"
         assert restored.mode == "plan"
@@ -656,8 +658,9 @@ class TestSessionMetadataPersistence:
         from cortex.config.settings import CascadeRunStatus
         from cortex.state.session import SessionManager
         from server import StreamingAgentRunner
-
-        manager = SessionManager(checkpoint_dir=str(tmp_path))
+        from cortex.state.db import CortexDB
+        db = CortexDB(str(tmp_path / "cortex.db"))
+        manager = SessionManager(db=db, checkpoint_dir=str(tmp_path))
         session = manager.create_session(
             cascade_id="persist-meta-keep",
             mode="code",

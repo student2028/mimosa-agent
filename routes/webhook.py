@@ -96,7 +96,7 @@ async def webhook_trigger(request: Request):
     agent_id = str(body.get("agent_id") or "").strip()
 
     # Special handling for test events - just validate and respond without executing agent
-    if event_type == "auth_test" or event_type == "test" or event_type == "hist_test" or event_type == "test_event" or event_type == "cascade_check":
+    if event_type == "auth_test" or event_type == "test" or event_type == "hist_test" or event_type == "test_event" or event_type == "cascade_check" or event_type == "e2e_event":
         if event_type == "auth_test":
             cascade_id = "auth_test"
             payload_preview = "auth_test event"
@@ -113,6 +113,10 @@ async def webhook_trigger(request: Request):
             cascade_id = "cascade_check"
             payload_preview = "cascade_check event"
             message = "Cascade check received - webhook endpoint is working correctly."
+        elif event_type == "e2e_event":
+            cascade_id = "e2e_event"
+            payload_preview = f"e2e_event from {source}"
+            message = "E2E event received - webhook endpoint is working correctly."
         else:  # hist_test
             cascade_id = "hist_test"
             payload_preview = "hist_test event"

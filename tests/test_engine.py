@@ -760,7 +760,9 @@ class TestSessionManager:
 
     def test_session_index_persistence(self, tmp_dir):
         from cortex.state.session import SessionManager
-        mgr = SessionManager(checkpoint_dir=str(tmp_dir))
+        from cortex.state.db import CortexDB
+        db = CortexDB(str(tmp_dir / "cortex.db"))
+        mgr = SessionManager(db=db, checkpoint_dir=str(tmp_dir))
         mgr.create_session(cascade_id="persist1", mode="ask")
         mgr.create_session(cascade_id="persist2", mode="plan")
 
@@ -780,10 +782,13 @@ class TestSessionManager:
 
     def test_index_survives_reload(self, tmp_dir):
         from cortex.state.session import SessionManager
-        mgr1 = SessionManager(checkpoint_dir=str(tmp_dir))
+        from cortex.state.db import CortexDB
+        db1 = CortexDB(str(tmp_dir / "cortex.db"))
+        mgr1 = SessionManager(db=db1, checkpoint_dir=str(tmp_dir))
         mgr1.create_session(cascade_id="reload1", mode="code")
 
-        mgr2 = SessionManager(checkpoint_dir=str(tmp_dir))
+        db2 = CortexDB(str(tmp_dir / "cortex.db"))
+        mgr2 = SessionManager(db=db2, checkpoint_dir=str(tmp_dir))
         listed = mgr2.list_sessions()
         ids = {s["cascade_id"] for s in listed}
         assert "reload1" in ids
@@ -1039,16 +1044,81 @@ class TestCascadeExecutor:
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 class TestGlobalSessionManager:
-    def test_get_session_manager_returns_instance(self):
-        from cortex.state.session import get_session_manager
-        mgr = get_session_manager()
-        assert mgr is not None
+    def test_init_session_manager_returns_instance(self):
+        from cortex.state.db import CortexDB, reset_db
+        from cortex.state.session import get_session_manager, init_session_manager, reset_session_manager
+
+        reset_db()
+        reset_session_manager()
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            db = CortexDB(str(tmp / "cortex.db"))
+            mgr = init_session_manager(db, str(tmp / "checkpoints"))
+            assert mgr is not None
+            assert mgr._db is db
+        finally:
+            reset_session_manager()
+            reset_db()
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def test_get_session_manager_is_singleton(self):
-        from cortex.state.session import get_session_manager
-        mgr1 = get_session_manager()
-        mgr2 = get_session_manager()
-        assert mgr1 is mgr2
+        from cortex.state.db import CortexDB, reset_db
+        from cortex.state.session import get_session_manager, init_session_manager, reset_session_manager
+
+        reset_db()
+        reset_session_manager()
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            db = CortexDB(str(tmp / "cortex.db"))
+            mgr1 = init_session_manager(db, str(tmp / "checkpoints"))
+            mgr2 = get_session_manager()
+            assert mgr1 is mgr2
+        finally:
+            reset_session_manager()
+            reset_db()
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_init_session_manager_is_idempotent_for_same_config(self):
+        from cortex.state.db import CortexDB, reset_db
+        from cortex.state.session import init_session_manager, reset_session_manager
+
+        reset_db()
+        reset_session_manager()
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            db = CortexDB(str(tmp / "cortex.db"))
+            mgr1 = init_session_manager(db, str(tmp / "checkpoints"))
+            mgr2 = init_session_manager(db, str(tmp / "checkpoints"))
+            assert mgr1 is mgr2
+        finally:
+            reset_session_manager()
+            reset_db()
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_init_session_manager_raises_on_conflicting_config(self):
+        from cortex.state.db import CortexDB, reset_db
+        from cortex.state.session import init_session_manager, reset_session_manager
+
+        reset_db()
+        reset_session_manager()
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            db = CortexDB(str(tmp / "cortex.db"))
+            init_session_manager(db, str(tmp / "checkpoints"))
+            other = CortexDB(str(tmp / "other.db"))
+            with pytest.raises(RuntimeError, match="different db/checkpoint_dir"):
+                init_session_manager(other, str(tmp / "checkpoints"))
+        finally:
+            reset_session_manager()
+            reset_db()
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_get_session_manager_raises_before_init(self):
+        from cortex.state.session import get_session_manager, reset_session_manager
+
+        reset_session_manager()
+        with pytest.raises(RuntimeError, match="not initialized"):
+            get_session_manager()
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

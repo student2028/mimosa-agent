@@ -112,6 +112,34 @@ class StepType(str, Enum):
     COMPUTER_USE = "computer"
 
 
+TOOL_STEP_TYPE_ALIASES: dict[str, StepType] = {
+    "replace_file_content": StepType.CODE_ACTION,
+    "update_plan": StepType.TODO_LIST,
+    "view_code_item": StepType.FIND_CODE_CONTEXT,
+    "core_memory_append": StepType.MEMORY,
+    "core_memory_replace": StepType.MEMORY,
+    "memory_save": StepType.MEMORY,
+    "memory_search": StepType.MEMORY,
+    "memory_get": StepType.MEMORY,
+    "memory_list": StepType.MEMORY,
+    "memory_delete": StepType.MEMORY,
+    "memory_import": StepType.MEMORY,
+    "get_subagent_result": StepType.TASK_SUBAGENT,
+    "parallel_subagents": StepType.TASK_SUBAGENT,
+}
+
+
+def resolve_step_type(tool_name: str) -> StepType:
+    """Map a tool name to its trajectory StepType."""
+    alias = TOOL_STEP_TYPE_ALIASES.get(tool_name)
+    if alias is not None:
+        return alias
+    try:
+        return StepType(tool_name)
+    except ValueError:
+        return StepType.MCP_TOOL
+
+
 class StepStatus(str, Enum):
     """
     Step execution status (from CORTEX_STEP_STATUS_* enums).
@@ -163,11 +191,22 @@ class ExecutionContext:
 
     def is_path_allowed(self, path: str) -> bool:
         """Check if a path is within the allowed workspace."""
-        if self.allowed_paths is None:
-            return True
         import os
-        abs_path = os.path.abspath(path)
-        return any(abs_path.startswith(os.path.abspath(p)) for p in self.allowed_paths)
+
+        roots: list[str] = []
+        if self.allowed_paths is not None:
+            roots.extend(self.allowed_paths)
+        elif self.workspace_paths:
+            roots.extend(self.workspace_paths)
+        if not roots:
+            return True
+
+        abs_path = os.path.realpath(path)
+        for root in roots:
+            root_real = os.path.realpath(root)
+            if abs_path == root_real or abs_path.startswith(root_real + os.sep):
+                return True
+        return False
 
     def get(self, key: str, default: Any = None) -> Any:
         """Dict-like access to context fields."""

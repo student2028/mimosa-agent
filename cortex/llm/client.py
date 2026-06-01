@@ -13,288 +13,36 @@ and adds support for:
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
-import random
-import re
-
-from cortex.llm.sanitize import safe_json_loads, safe_json_loads_dict
 import time
-from dataclasses import dataclass, field
-from typing import Any, Callable, Generator
+from typing import Any, Callable
 
-from cortex.llm.message import ChatMessage, FunctionCall, Role, ToolCall
+from cortex.llm.message import ChatMessage, FunctionCall, ToolCall
 from cortex.llm.models import ModelInfo, ModelProvider, get_model_registry
+from cortex.llm.parsers import (
+    CompletionResult,
+    CompletionUsage,
+    EmbeddedReasoningTagParser,
+    HermesToolCallParser,
+    JsonCodeBlockParser,
+    RetryableLLMError,
+    XMLToolCallParser,
+)
+from cortex.llm.request_build import build_request_kwargs
+from cortex.llm.retry import RetryHelper, format_error, should_retry_error
 
 logger = logging.getLogger(__name__)
 
-
-_EMBEDDED_REASONING_TAGS: dict[str, str] = {
-    "<thought>": "</thought>",
-    "<think>": "</think>",
-}
-_EMBEDDED_REASONING_MAX_OPEN = max(len(tag) for tag in _EMBEDDED_REASONING_TAGS)
-_EMBEDDED_REASONING_MAX_CLOSE = max(len(tag) for tag in _EMBEDDED_REASONING_TAGS.values())
-
-
-class EmbeddedReasoningTagParser:
-    """Split `<thought>/<think>` blocks out of assistant text streams."""
-
-    def __init__(self) -> None:
-        self._buffer = ""
-        self._in_reasoning = False
-        self._close_tag = ""
-
-    def feed(self, text: str) -> list[tuple[str, str]]:
-        if not text:
-            return []
-        self._buffer += text
-        return self._drain(final=False)
-
-    def flush(self) -> list[tuple[str, str]]:
-        return self._drain(final=True)
-
-    def _drain(self, *, final: bool) -> list[tuple[str, str]]:
-        events: list[tuple[str, str]] = []
-
-        while self._buffer:
-            lower_buffer = self._buffer.lower()
-
-            if not self._in_reasoning:
-                next_open = min(
-                    ((lower_buffer.find(open_tag), open_tag) for open_tag in _EMBEDDED_REASONING_TAGS if lower_buffer.find(open_tag) != -1),
-                    default=None,
-                    key=lambda item: item[0],
-                )
-                if next_open is None:
-                    if not final and len(self._buffer) < _EMBEDDED_REASONING_MAX_OPEN:
-                        break
-                    if not final:
-                        emit = self._buffer[:-(_EMBEDDED_REASONING_MAX_OPEN - 1)]
-                        self._buffer = self._buffer[-(_EMBEDDED_REASONING_MAX_OPEN - 1):]
-                    else:
-                        emit = self._buffer
-                        self._buffer = ""
-                    if emit:
-                        events.append(("content", emit))
-                    break
-
-                idx, open_tag = next_open
-                if idx > 0:
-                    events.append(("content", self._buffer[:idx]))
-                self._buffer = self._buffer[idx + len(open_tag):]
-                self._in_reasoning = True
-                self._close_tag = _EMBEDDED_REASONING_TAGS[open_tag]
-                continue
-
-            close_idx = lower_buffer.find(self._close_tag)
-            if close_idx == -1:
-                if not final and len(self._buffer) < _EMBEDDED_REASONING_MAX_CLOSE:
-                    break
-                if not final:
-                    emit = self._buffer[:-(_EMBEDDED_REASONING_MAX_CLOSE - 1)]
-                    self._buffer = self._buffer[-(_EMBEDDED_REASONING_MAX_CLOSE - 1):]
-                else:
-                    emit = self._buffer
-                    self._buffer = ""
-                if emit:
-                    events.append(("thinking", emit))
-                break
-
-            if close_idx > 0:
-                events.append(("thinking", self._buffer[:close_idx]))
-            self._buffer = self._buffer[close_idx + len(self._close_tag):]
-            self._in_reasoning = False
-            self._close_tag = ""
-
-        return events
-
-
-class RetryableLLMError(RuntimeError):
-    """Raised when an LLM request failed in a way that is safe to retry."""
-
-
-@dataclass
-class CompletionUsage:
-    """Token usage info from a completion."""
-    prompt_tokens: int = 0
-    completion_tokens: int = 0
-    total_tokens: int = 0
-
-
-@dataclass
-class CompletionResult:
-    """Result from a chat completion call."""
-    message: ChatMessage
-    usage: CompletionUsage = field(default_factory=CompletionUsage)
-    model: str = ""
-    finish_reason: str | None = None
-    latency_ms: float = 0.0
-
-    @property
-    def has_tool_calls(self) -> bool:
-        return self.message.has_tool_calls()
-
-
-class HermesToolCallParser:
-    """
-    Parse Hermes-style tool calls from plain text responses.
-
-    Some models (Hermes/Mistral) emit tool calls in a special text format:
-      [TOOL_CALLS][{"name": "...", "arguments": {...}}]
-
-    The original binary has `tool_parsers.hermesToolCall` for this.
-    """
-
-    HERMES_PATTERN = re.compile(
-        r'\[TOOL_CALLS\]\s*(\[.*\])', re.DOTALL
-    )
-
-    @classmethod
-    def parse(cls, text: str) -> list[ToolCall] | None:
-        """Try to parse Hermes-format tool calls from text. Returns None if not found."""
-        match = cls.HERMES_PATTERN.search(text)
-        if not match:
-            return None
-        try:
-            calls_data = safe_json_loads(match.group(1))
-            if not isinstance(calls_data, list):
-                return None
-            result = []
-            for call in calls_data:
-                args = call.get("arguments", {})
-                if isinstance(args, dict):
-                    args = json.dumps(args, ensure_ascii=False)
-                result.append(ToolCall.create(call["name"], args))
-            return result
-        except (KeyError, TypeError):
-            return None
-
-
-class XMLToolCallParser:
-    """
-    Parse XML-style tool calls embedded in text.
-
-    The original binary parses tags like:
-      <replace_file_content>...</replace_file_content>
-      <function=tool_name>{"arg": "val"}</function>
-
-    This handles the <function=name> format.
-    """
-
-    FUNC_PATTERN = re.compile(
-        r'<function=([^>]+)>(.*?)</function>', re.DOTALL
-    )
-
-    @classmethod
-    def parse(cls, text: str) -> list[ToolCall] | None:
-        """Try to parse XML function calls from text."""
-        matches = cls.FUNC_PATTERN.findall(text)
-        if not matches:
-            return None
-        result = []
-        for name, args_str in matches:
-            args = safe_json_loads(args_str.strip())
-            if isinstance(args, dict):
-                result.append(ToolCall.create(name, args))
-            else:
-                result.append(ToolCall.create(name, args_str.strip()))
-        return result
-
-
-class JsonCodeBlockParser:
-    """
-    Parse JSON-based tool calls from text content.
-
-    Some models (DeepSeek V3, Qwen, etc.) emit tool calls as JSON objects
-    in content text rather than using native tool_calls. Handles formats:
-
-    1. JSON code block: ```json\n{"name": "run_command", "parameters": {...}}\n```
-    2. Bare JSON object with "name" key: {"name": "run_command", "parameters": {...}}
-    3. Markdown bold + JSON: **run_command**\n```json\n{...}\n```
-    """
-
-    # Match ```json ... ``` code blocks containing tool call objects
-    CODE_BLOCK_PATTERN = re.compile(
-        r'```(?:json)?\s*\n?\s*(\{[^`]*?"(?:name|CommandLine|AbsolutePath|TargetFile|Query|DirectoryPath)"[^`]*?\})\s*\n?```',
-        re.DOTALL
-    )
-
-    # Match bare JSON objects that look like tool calls: {"name": "...", "parameters": {...}}
-    BARE_JSON_PATTERN = re.compile(
-        r'\{\s*"name"\s*:\s*"([^"]+)"\s*,\s*"(?:parameters|arguments)"\s*:\s*(\{.*?\})\s*\}',
-        re.DOTALL
-    )
-
-    @classmethod
-    def parse(cls, text: str, available_tools: list[str] | None = None) -> list[ToolCall] | None:
-        """
-        Try to parse JSON tool call objects from text content.
-        Returns None if no tool calls found.
-        """
-        results = []
-
-        # Strategy 1: Look for ```json code blocks with tool call structure
-        for match in cls.CODE_BLOCK_PATTERN.finditer(text):
-            json_str = match.group(1)
-            parsed = cls._try_parse_tool_json(json_str, available_tools)
-            if parsed:
-                results.extend(parsed)
-
-        if results:
-            return results
-
-        # Strategy 2: Look for bare {"name": "...", "parameters": {...}} objects
-        for match in cls.BARE_JSON_PATTERN.finditer(text):
-            name = match.group(1)
-            args_str = match.group(2)
-            if available_tools and name not in available_tools:
-                continue
-            args = safe_json_loads(args_str)
-            if isinstance(args, dict):
-                results.append(ToolCall.create(name, args))
-
-        return results if results else None
-
-    @classmethod
-    def _try_parse_tool_json(cls, json_str: str, available_tools: list[str] | None) -> list[ToolCall] | None:
-        """Try to parse a JSON string as a tool call (with sanitization)."""
-        data = safe_json_loads(json_str)
-        if data is None:
-            return None
-
-        if not isinstance(data, dict):
-            return None
-
-        # Format: {"name": "tool_name", "parameters": {...}}
-        if "name" in data:
-            name = data["name"]
-            if available_tools and name not in available_tools:
-                return None
-            args = data.get("parameters") or data.get("arguments") or {}
-            return [ToolCall.create(name, args)]
-
-        # Format: {"CommandLine": "...", "Cwd": "..."} — raw arguments
-        # Check if any key matches a known tool parameter pattern
-        if available_tools:
-            for tool_name in available_tools:
-                # Heuristic: check known parameter keys
-                param_map = {
-                    "run_command": "CommandLine",
-                    "view_file": "AbsolutePath",
-                    "write_to_file": "TargetFile",
-                    "grep_search": "Query",
-                    "list_directory": "DirectoryPath",
-                    "find": "SearchDirectory",
-                    "search_web": "Query",
-                    "read_url_content": "Url",
-                    "replace_file_content": "TargetFile",
-                }
-                key = param_map.get(tool_name)
-                if key and key in data:
-                    return [ToolCall.create(tool_name, data)]
-
-        return None
+__all__ = [
+    "CompletionResult",
+    "CompletionUsage",
+    "EmbeddedReasoningTagParser",
+    "HermesToolCallParser",
+    "JsonCodeBlockParser",
+    "LLMClient",
+    "RetryableLLMError",
+    "XMLToolCallParser",
+]
 
 
 class LLMClient:
@@ -326,6 +74,11 @@ class LLMClient:
         self.max_retries = max(0, max_retries)
         self.retry_base_delay = max(0.0, retry_base_delay)
         self.retry_max_delay = max(self.retry_base_delay, retry_max_delay)
+        self._retry_helper = RetryHelper(
+            max_retries=self.max_retries,
+            retry_base_delay=self.retry_base_delay,
+            retry_max_delay=self.retry_max_delay,
+        )
         self._client = None
         self._async_client = None
 
@@ -410,7 +163,7 @@ class LLMClient:
         GetStreamingModelAPITextCompletion / GetChatCompletions flow.
         """
         model_name = model or self.default_model or "gpt-4o"
-        available_tools, request_kwargs = self._build_request_kwargs(
+        available_tools, request_kwargs = build_request_kwargs(
             messages=messages,
             tools=tools,
             model_name=model_name,
@@ -431,7 +184,9 @@ class LLMClient:
                 client, request_kwargs, start_time, available_tools
             )
 
-        return self._with_retry_sync(_attempt, model_name=model_name, stream=stream)
+        return self._retry_helper.with_retry_sync(
+            _attempt, model_name=model_name, stream=stream
+        )
 
     def request_chat_completion(
         self,
@@ -474,7 +229,9 @@ class LLMClient:
                 **kwargs,
             )
 
-        return self._with_retry_sync(_attempt, model_name=model_name, stream=stream)
+        return self._retry_helper.with_retry_sync(
+            _attempt, model_name=model_name, stream=stream
+        )
 
     async def create_chat_completion_async(
         self,
@@ -494,7 +251,7 @@ class LLMClient:
         to calling that override in a worker thread for compatibility.
         """
         model_name = model or self.default_model or "gpt-4o"
-        available_tools, request_kwargs = self._build_request_kwargs(
+        available_tools, request_kwargs = build_request_kwargs(
             messages=messages,
             tools=tools,
             model_name=model_name,
@@ -528,7 +285,7 @@ class LLMClient:
                 client, request_kwargs, start_time, available_tools
             )
 
-        return await self._with_retry_async(
+        return await self._retry_helper.with_retry_async(
             _attempt_async, model_name=model_name, stream=stream
         )
 
@@ -555,181 +312,15 @@ class LLMClient:
             **kwargs,
         )
 
-    def _with_retry_sync(
-        self,
-        operation: Callable[[], CompletionResult],
-        *,
-        model_name: str,
-        stream: bool,
-    ) -> CompletionResult:
-        last_error: Exception | None = None
-        max_attempts = self.max_retries + 1
-
-        for attempt in range(1, max_attempts + 1):
-            try:
-                return operation()
-            except Exception as e:
-                last_error = e
-                if attempt >= max_attempts or not self._should_retry_error(e):
-                    raise
-
-                delay = self._retry_delay(attempt)
-                logger.warning(
-                    "Retrying LLM call for model '%s' after error (%s/%s, stream=%s, delay=%.2fs): %s",
-                    model_name,
-                    attempt,
-                    max_attempts,
-                    stream,
-                    delay,
-                    self._format_error(e),
-                )
-                time.sleep(delay)
-
-        assert last_error is not None
-        raise last_error
-
-    async def _with_retry_async(
-        self,
-        operation: Callable[[], Any],
-        *,
-        model_name: str,
-        stream: bool,
-    ) -> CompletionResult:
-        last_error: Exception | None = None
-        max_attempts = self.max_retries + 1
-
-        for attempt in range(1, max_attempts + 1):
-            try:
-                return await operation()
-            except Exception as e:
-                last_error = e
-                if attempt >= max_attempts or not self._should_retry_error(e):
-                    raise
-
-                delay = self._retry_delay(attempt)
-                logger.warning(
-                    "Retrying async LLM call for model '%s' after error (%s/%s, stream=%s, delay=%.2fs): %s",
-                    model_name,
-                    attempt,
-                    max_attempts,
-                    stream,
-                    delay,
-                    self._format_error(e),
-                )
-                await asyncio.sleep(delay)
-
-        assert last_error is not None
-        raise last_error
-
     def _retry_delay(self, attempt: int) -> float:
-        base = self.retry_base_delay * (2 ** max(0, attempt - 1))
-        capped = min(base, self.retry_max_delay)
-        jitter = capped * random.uniform(0.1, 0.3)
-        return capped + jitter
+        return self._retry_helper.retry_delay(attempt)
 
     def _should_retry_error(self, error: Exception) -> bool:
-        if isinstance(error, RetryableLLMError):
-            return True
-
-        status_code = getattr(error, "status_code", None)
-        if status_code is None:
-            response = getattr(error, "response", None)
-            status_code = getattr(response, "status_code", None)
-
-        if status_code is not None:
-            if status_code in (408, 409, 425, 429):
-                return True
-            if status_code >= 500:
-                return True
-            if status_code in (400, 401, 403, 404, 422):
-                return False
-
-        retryable_names = {
-            "APITimeoutError",
-            "APIConnectionError",
-            "RateLimitError",
-            "InternalServerError",
-        }
-        fatal_names = {
-            "AuthenticationError",
-            "PermissionDeniedError",
-            "BadRequestError",
-            "NotFoundError",
-            "UnprocessableEntityError",
-        }
-        error_name = type(error).__name__
-        if error_name in retryable_names:
-            return True
-        if error_name in fatal_names:
-            return False
-
-        if isinstance(error, (TimeoutError, ConnectionError, OSError)):
-            return True
-
-        return False
+        return should_retry_error(error)
 
     @staticmethod
     def _format_error(error: Exception) -> str:
-        name = type(error).__name__
-        return f"{name}: {error}"
-
-    def _sanitize_api_messages(
-        self,
-        api_messages: list[dict[str, Any]],
-    ) -> list[dict[str, Any]]:
-        """
-        Normalize historical assistant tool calls before sending them upstream.
-
-        Some providers, including Google's OpenAI-compatible endpoint, reject
-        replayed ``assistant.tool_calls`` entries when ``function.arguments`` is
-        not valid JSON. Old trajectories can contain malformed arguments when a
-        model emitted extra closing tags around a tool call. Repair those cases
-        into canonical JSON so a single bad historical turn does not poison the
-        whole conversation.
-        """
-        sanitized_messages: list[dict[str, Any]] = []
-
-        for message in api_messages:
-            role = message.get("role")
-            tool_calls = message.get("tool_calls")
-            if role != "assistant" or not isinstance(tool_calls, list):
-                sanitized_messages.append(message)
-                continue
-
-            message_copy = dict(message)
-            sanitized_tool_calls: list[dict[str, Any]] = []
-
-            for tool_call in tool_calls:
-                if not isinstance(tool_call, dict):
-                    sanitized_tool_calls.append(tool_call)
-                    continue
-
-                tool_call_copy = dict(tool_call)
-                function = tool_call_copy.get("function")
-                if not isinstance(function, dict):
-                    sanitized_tool_calls.append(tool_call_copy)
-                    continue
-
-                function_copy = dict(function)
-                raw_args = function_copy.get("arguments")
-                if isinstance(raw_args, str):
-                    parsed_args = safe_json_loads_dict(raw_args)
-                    normalized_args = json.dumps(parsed_args, ensure_ascii=False)
-                    if normalized_args != raw_args:
-                        logger.warning(
-                            "Sanitized malformed tool call arguments in assistant history "
-                            "for tool %r",
-                            function_copy.get("name", ""),
-                        )
-                        function_copy["arguments"] = normalized_args
-
-                tool_call_copy["function"] = function_copy
-                sanitized_tool_calls.append(tool_call_copy)
-
-            message_copy["tool_calls"] = sanitized_tool_calls
-            sanitized_messages.append(message_copy)
-
-        return sanitized_messages
+        return format_error(error)
 
     def _build_request_kwargs(
         self,
@@ -741,38 +332,14 @@ class LLMClient:
         max_tokens: int | None,
         extra_kwargs: dict[str, Any],
     ) -> tuple[list[str] | None, dict[str, Any]]:
-        available_tools = None
-        if tools:
-            available_tools = [t["function"]["name"] for t in tools if "function" in t]
-
-        api_messages = [m.to_dict() for m in messages]
-        api_messages = self._sanitize_api_messages(api_messages)
-
-        # Guard against 400 Bad Request from text-only models receiving image arrays.
-        # Most modern models support vision (GPT-4o, Claude, Gemini, Kimi, Qwen-VL, etc.),
-        # so we use a blacklist of known text-only models instead of a whitelist.
-        _text_only_keywords = ["gpt-3.5", "gpt-4-base", "text-davinci", "babbage", "ada"]
-        is_text_only = any(k in model_name.lower() for k in _text_only_keywords)
-        if is_text_only:
-            for m in api_messages:
-                content = m.get("content")
-                if isinstance(content, list):
-                    # Extract only text parts and flatten to string
-                    m["content"] = "\n".join(str(p.get("text", "")) for p in content if p.get("type") == "text").strip()
-
-        request_kwargs: dict[str, Any] = {
-            "model": model_name,
-            "messages": api_messages,
-        }
-        if tools:
-            request_kwargs["tools"] = tools
-            request_kwargs["tool_choice"] = "auto"
-        if temperature is not None:
-            request_kwargs["temperature"] = temperature
-        if max_tokens is not None:
-            request_kwargs["max_tokens"] = max_tokens
-        request_kwargs.update(extra_kwargs)
-        return available_tools, request_kwargs
+        return build_request_kwargs(
+            messages=messages,
+            tools=tools,
+            model_name=model_name,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            extra_kwargs=extra_kwargs,
+        )
 
     def _handle_non_streaming(
         self, client, request_kwargs: dict, start_time: float,

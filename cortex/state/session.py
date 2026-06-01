@@ -263,52 +263,38 @@ class SessionManager:
     for concurrency control and maintains a map of cascade sessions.
     """
 
-    def __init__(self, max_sessions: int = 50, checkpoint_dir: str = "") -> None:
+    def __init__(self, db: Any = None, max_sessions: int = 50, checkpoint_dir: str = "") -> None:
         self._sessions: dict[str, CascadeSession] = {}
         self._lock = threading.Lock()           # Protects _sessions dict
         self._max_sessions = max_sessions
         self._checkpoint_dir = checkpoint_dir
-        self._db: Any = None  # CortexDB (lazy init)
+        self._db: Any = db  # Injected CortexDB
 
-        # Initialize persistence
-        if checkpoint_dir:
-            self._init_db()
+        # Handle legacy JSON migration
+        if self._checkpoint_dir and self._db:
+            self._migrate_legacy_json()
 
     # ── Session Index Persistence (SQLite-backed) ──
 
-    def _init_db(self) -> None:
-        """Initialize SQLite-backed session index, auto-importing legacy JSON."""
-        if not self._checkpoint_dir:
-            return
-        try:
-            from cortex.state.db import CortexDB
-            db_path = os.path.join(self._checkpoint_dir, "cortex.db")
-            self._db = CortexDB(db_path)
+    def _migrate_legacy_json(self) -> None:
+        """Auto-import from legacy session_index.json (one-time migration)."""
+        legacy_path = os.path.join(self._checkpoint_dir, "session_index.json")
+        if os.path.exists(legacy_path):
+            try:
+                with open(legacy_path, "r", encoding="utf-8") as f:
+                    legacy_index = json.load(f)
+                if isinstance(legacy_index, dict) and legacy_index:
+                    imported = self._db.import_session_index(legacy_index)
+                    if imported > 0:
+                        logger.info(
+                            "Migrated %d sessions from legacy JSON to SQLite",
+                            imported,
+                        )
+                        # Rename old file so migration doesn't repeat
+                        os.rename(legacy_path, legacy_path + ".migrated")
+            except (OSError, json.JSONDecodeError, ValueError) as e:
+                logger.warning("Legacy session index migration failed: %s", e)
 
-            # Auto-import from legacy session_index.json (one-time migration)
-            legacy_path = os.path.join(self._checkpoint_dir, "session_index.json")
-            if os.path.exists(legacy_path):
-                try:
-                    with open(legacy_path, "r", encoding="utf-8") as f:
-                        legacy_index = json.load(f)
-                    if isinstance(legacy_index, dict) and legacy_index:
-                        imported = self._db.import_session_index(legacy_index)
-                        if imported > 0:
-                            logger.info(
-                                "Migrated %d sessions from legacy JSON to SQLite",
-                                imported,
-                            )
-                            # Rename old file so migration doesn't repeat
-                            os.rename(legacy_path, legacy_path + ".migrated")
-                except (OSError, json.JSONDecodeError, ValueError) as e:
-                    logger.warning("Legacy session index migration failed: %s", e)
-
-            count = self._db.session_count()
-            if count > 0:
-                logger.info("Loaded session index from SQLite: %d session(s)", count)
-        except (OSError, ImportError) as e:
-            logger.warning("Failed to initialize session DB: %s", e)
-            self._db = None
 
     def _save_session_index(self) -> None:
         """Persist a session's metadata to SQLite.
@@ -715,28 +701,39 @@ _global_manager: SessionManager | None = None
 _manager_lock = threading.Lock()
 
 
-def get_session_manager(checkpoint_dir: str = "") -> SessionManager:
-    """Get or create the global SessionManager singleton.
-
-    If the singleton already exists and *checkpoint_dir* differs from the one
-    it was created with, a warning is logged (the original dir is kept).
-    """
+def init_session_manager(db: Any, checkpoint_dir: str) -> SessionManager:
+    """Initialize the global SessionManager once during application bootstrap."""
     global _global_manager
-    if _global_manager is None:
-        with _manager_lock:
-            if _global_manager is None:
-                if not checkpoint_dir:
-                    from pathlib import Path
-                    default_dir = str(Path.cwd() / ".cortex" / "checkpoints")
-                else:
-                    default_dir = checkpoint_dir
-                _global_manager = SessionManager(checkpoint_dir=default_dir)
-                logger.info("Global SessionManager initialized (checkpoint_dir=%s)", default_dir)
-    elif checkpoint_dir and checkpoint_dir != _global_manager._checkpoint_dir:
-        logger.warning(
-            "get_session_manager called with checkpoint_dir=%r but singleton "
-            "already uses %r — keeping original",
+    with _manager_lock:
+        if _global_manager is not None:
+            if (
+                _global_manager._db is db
+                and _global_manager._checkpoint_dir == checkpoint_dir
+            ):
+                return _global_manager
+            raise RuntimeError(
+                "SessionManager already initialized with different db/checkpoint_dir"
+            )
+        _global_manager = SessionManager(db=db, checkpoint_dir=checkpoint_dir)
+        logger.info(
+            "Global SessionManager initialized (checkpoint_dir=%s)",
             checkpoint_dir,
-            _global_manager._checkpoint_dir,
+        )
+        return _global_manager
+
+
+def get_session_manager() -> SessionManager:
+    """Return the bootstrap-initialized SessionManager singleton."""
+    if _global_manager is None:
+        raise RuntimeError(
+            "SessionManager not initialized; call init_session_manager() during bootstrap"
         )
     return _global_manager
+
+
+def reset_session_manager() -> None:
+    """Reset the global SessionManager singleton (for tests)."""
+    global _global_manager
+    with _manager_lock:
+        _global_manager = None
+

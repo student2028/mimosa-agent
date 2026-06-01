@@ -290,9 +290,7 @@ async def lifespan(app: FastAPI):
     try:
         asyncio.create_task(
             AutoRecoveryManager.start_auto_recovery(
-                session_manager=get_session_manager(
-                    checkpoint_dir=str(CORTEX_DIR / "checkpoints")
-                ),
+                session_manager=get_session_manager(),
                 base_runner_cls=StreamingAgentRunner,
                 notification_manager=_notification_manager,
                 hours_limit=2.0,

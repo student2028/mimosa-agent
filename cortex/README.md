@@ -14,24 +14,19 @@ Cortex should stay domain-neutral and UI-agnostic:
 
 ```text
 cortex/
-├── engine.py              # CascadeExecutor: agent loop, LLM calls, tool dispatch
-├── runner.py              # Streaming runner used by HTTP/SSE surfaces
-├── session.py             # Session lifecycle, persistence index, restored state
-├── trajectory.py          # Durable step history and message replay
-├── config.py              # Runtime configuration and environment loading
-├── context.py             # Execution context passed into tools
-├── constants.py           # Shared enums/constants for tools, API, SSE
-├── llm/                   # OpenAI-compatible client, messages, model utilities
+├── __init__.py            # Public API: CascadeConfig, CascadeExecutor, tool registration
+├── daemon.py              # Process watchdog (start/stop/restart/status)
+├── config/                # CascadeConfig, constants, env helpers, logging setup
+├── core/                  # CascadeExecutor, run loop, prompt builder, checkpoints
+├── llm/                   # OpenAI-compatible client, messages, context window, budget
 ├── tools/                 # Tool base classes, registry, defaults, concrete tools
 ├── memory/                # Unified memory, extraction, search, compaction
 ├── prompt/                # Mode profiles and prompt section helpers
-├── mcp_manager.py         # External MCP server discovery/registration
-├── auth.py                # Local API token helpers
-├── db.py                  # SQLite persistence primitives
-├── notify.py              # Notification abstractions
-├── recovery.py            # Session auto-recovery support
-├── terminal.py            # Stateful terminal wrapper
-└── skills.py              # Skill discovery/loading helpers
+├── state/                 # Session lifecycle, trajectory, SQLite persistence
+├── streaming/             # StreamingAgentRunner for HTTP/SSE surfaces
+├── extensions/            # Hooks, MCP manager, skills, provider catalog
+├── integrations/          # Auth middleware, notification channels
+└── utils/                 # Stateful terminal, session auto-recovery
 ```
 
 ## Core flow
@@ -58,7 +53,7 @@ Client/CLI request
 
 **Add an external integration**
 
-Prefer MCP or server routes over hard-coding vendor logic in `engine.py`. Keep Cortex generic and push product-specific orchestration to `server.py`, `routes/`, or a client-specific package.
+Prefer MCP or server routes over hard-coding vendor logic in `core/engine.py`. Keep Cortex generic and push product-specific orchestration to `server.py`, `routes/`, or a client-specific package.
 
 **Add memory behavior**
 
@@ -68,8 +63,8 @@ Use `cortex/memory/runtime.py` as the construction boundary and keep persistence
 
 These are central and should be changed carefully:
 
-- `engine.py`: agent loop and tool-call semantics
-- `trajectory.py`: replay/checkpoint format
+- `core/engine.py`: agent loop and tool-call semantics
+- `state/trajectory.py`: replay/checkpoint format
 - `llm/client.py`: provider compatibility and streaming parsing
 - `tools/base.py`: tool schema/execution contracts
 - `memory/manager.py`: memory persistence/search behavior

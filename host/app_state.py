@@ -25,8 +25,8 @@ from cortex.integrations.notify import (
     WeChatChannel,
     WebhookChannel,
 )
-from cortex.state.db import CortexDB
-from cortex.state.session import get_session_manager
+from cortex.state.db import CortexDB, get_db
+from cortex.state.session import get_session_manager, init_session_manager
 from cortex.streaming.deps import RunnerDeps
 
 logger = logging.getLogger(__name__)
@@ -388,7 +388,8 @@ def bootstrap_mimosa_state(base_dir: Path | None = None) -> MimosaState:
     mcp_manager = MCPManager(config_dir=str(paths.cortex_dir))
     mcp_manager.load_config()
 
-    cortex_db = CortexDB(str(paths.cortex_dir / "cortex.db"))
+    cortex_db = get_db(str(paths.cortex_dir / "cortex.db"))
+    init_session_manager(cortex_db, str(paths.cortex_dir / "checkpoints"))
 
     state = MimosaState(
         paths=paths,

@@ -324,13 +324,19 @@ class CascadeConfig:
             config.utility_api_key = os.environ.get("UTILITY_API_KEY", "")
 
         if os.environ.get("LLM_MAX_INVOCATIONS"):
-            config.max_invocations = int(os.environ["LLM_MAX_INVOCATIONS"])
+            try:
+                config.max_invocations = int(os.environ["LLM_MAX_INVOCATIONS"])
+            except ValueError:
+                logger.warning("Invalid LLM_MAX_INVOCATIONS: %s", os.environ["LLM_MAX_INVOCATIONS"])
 
         # Embedding config
         if os.environ.get("EMBEDDING_MODEL"):
             config.embedding_model = os.environ["EMBEDDING_MODEL"]
         if os.environ.get("EMBEDDING_DIMS"):
-            config.embedding_dims = int(os.environ["EMBEDDING_DIMS"])
+            try:
+                config.embedding_dims = int(os.environ["EMBEDDING_DIMS"])
+            except ValueError:
+                logger.warning("Invalid EMBEDDING_DIMS: %s", os.environ["EMBEDDING_DIMS"])
         if os.environ.get("EMBEDDING_API_BASE"):
             config.embedding_api_base = os.environ["EMBEDDING_API_BASE"]
         config.embedding_api_key = (
@@ -369,15 +375,28 @@ class CascadeConfig:
         return {
             "session_id": self.session_id,
             "model": self.model,
+            "mode": self.mode,
             "max_invocations": self.max_invocations,
             "tool_set": self.tool_set.value,
             "command_auto_execution": self.command_auto_execution.value,
             "plan_mode": self.plan_mode.value,
             "workspace_paths": self.workspace_paths,
             "workdir": self.workdir,
+            "allowed_paths": self.allowed_paths,
+            "disabled_tools": sorted(self.disabled_tools),
+            "allowed_tools": self.allowed_tools,
             "memory_enabled": self.memory_enabled,
             "memory_file": self.memory_file,
             "core_memory_file": self.core_memory_file,
             "checkpoint_enabled": self.checkpoint_enabled,
+            "checkpoint_dir": self.checkpoint_dir,
             "feature_flags": self.feature_flags,
+            "prompt": {
+                "system_prompt": self.prompt.system_prompt,
+                "system_prompt_prepend": self.prompt.system_prompt_prepend,
+                "system_prompt_append": self.prompt.system_prompt_append,
+                "max_context_tokens": self.prompt.max_context_tokens,
+                "max_output_tokens": self.prompt.max_output_tokens,
+                "token_target": self.prompt.token_target,
+            },
         }

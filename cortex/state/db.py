@@ -2,6 +2,8 @@
 Cortex unified SQLite persistence layer.
 
 Single database file at .cortex/cortex.db with WAL mode for concurrent access.
+SessionManager writes to this file; checkpoints/ holds trajectory JSON only.
+Legacy checkpoints/cortex.db is migrated into the main file on first open.
 All tables share the same connection with thread-safe locking.
 
 Design:
@@ -126,6 +128,51 @@ class CortexDB:
                     "CortexDB schema initialized (v%d) at %s",
                     _SCHEMA_VERSION, self._db_path,
                 )
+        self._migrate_legacy_db()
+
+    def _migrate_legacy_db(self) -> None:
+        """Migrate sessions from legacy checkpoints/cortex.db into this database."""
+        old_db_path = os.path.join(os.path.dirname(self._db_path), "checkpoints", "cortex.db")
+        if not os.path.exists(old_db_path):
+            return
+        try:
+            legacy_conn = sqlite3.connect(old_db_path)
+            legacy_conn.row_factory = sqlite3.Row
+            try:
+                has_sessions = legacy_conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'"
+                ).fetchone()
+                if not has_sessions:
+                    legacy_conn.close()
+                    os.rename(old_db_path, old_db_path + ".migrated")
+                    return
+                rows = legacy_conn.execute("SELECT * FROM sessions").fetchall()
+            finally:
+                legacy_conn.close()
+
+            for row in rows:
+                self.upsert_session(
+                    row["cascade_id"],
+                    {
+                        "title": row["title"],
+                        "mode": row["mode"],
+                        "model": row["model"],
+                        "agent_id": row["agent_id"],
+                        "execution_context": row["execution_context"],
+                        "turn_count": row["turn_count"],
+                        "created_at": row["created_at"],
+                        "last_active": row["last_active"],
+                    },
+                )
+
+            os.rename(old_db_path, old_db_path + ".migrated")
+            logger.info(
+                "Migrated %d session(s) from legacy checkpoints/cortex.db into %s",
+                len(rows),
+                self._db_path,
+            )
+        except Exception as e:
+            logger.warning("Failed to migrate old checkpoints/cortex.db: %s", e)
 
     def _migrate_schema(self, conn: sqlite3.Connection, current_version: int) -> None:
         """Apply additive migrations for older databases."""
@@ -167,6 +214,11 @@ class CortexDB:
 
     def upsert_session(self, cascade_id: str, meta: dict[str, Any]) -> None:
         """Insert or update a session index entry."""
+        ctx = meta.get("execution_context", {})
+        if isinstance(ctx, str):
+            ctx_json = ctx or "{}"
+        else:
+            ctx_json = json.dumps(ctx or {}, ensure_ascii=False)
         with self._lock:
             self._get_conn().execute(
                 """INSERT INTO sessions
@@ -187,7 +239,7 @@ class CortexDB:
                     meta.get("mode", "code"),
                     meta.get("model", ""),
                     meta.get("agent_id", ""),
-                    json.dumps(meta.get("execution_context") or {}, ensure_ascii=False),
+                    ctx_json,
                     meta.get("turn_count", 0),
                     meta.get("created_at", 0.0),
                     meta.get("last_active", 0.0),
@@ -407,6 +459,8 @@ def get_db(db_path: str | Path = "") -> CortexDB:
     """Get or create the global CortexDB singleton.
 
     Default path: .cortex/cortex.db (relative to CWD).
+    Prefer initializing via bootstrap_mimosa_state() so SessionManager shares
+    the same instance.
     """
     global _global_db
     if _global_db is None:
@@ -416,6 +470,12 @@ def get_db(db_path: str | Path = "") -> CortexDB:
                     db_path = os.path.join(".cortex", "cortex.db")
                 _global_db = CortexDB(db_path)
                 logger.info("Global CortexDB initialized: %s", db_path)
+    elif db_path and str(db_path) != _global_db._db_path:
+        logger.warning(
+            "get_db called with path %r but singleton already uses %r — keeping original",
+            db_path,
+            _global_db._db_path,
+        )
     return _global_db
 
 

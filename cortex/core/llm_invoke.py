@@ -19,18 +19,6 @@ _BACKOFF_SECS = [15, 30, 60]
 _MAX_RETRIES = 3
 
 
-def _rate_limit_wait(executor: CascadeExecutor, wait: float, *, async_path: bool) -> None:
-    elapsed = 0.0
-    while elapsed < wait:
-        if executor._canceled:
-            raise asyncio.CancelledError("Canceled during rate-limit backoff")
-        step = min(0.5, wait - elapsed)
-        if async_path:
-            raise RuntimeError("use _rate_limit_wait_async")
-        time.sleep(step)
-        elapsed += step
-
-
 async def _rate_limit_wait_async(executor: CascadeExecutor, wait: float) -> None:
     elapsed = 0.0
     while elapsed < wait:

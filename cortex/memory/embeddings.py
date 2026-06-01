@@ -115,10 +115,7 @@ class EmbeddingProvider:
                         self._put_cached(h, emb)
             except Exception as e:
                 logger.error("Embedding API call failed: %s", e)
-                # Return zero vectors for failed embeddings
-                for idx in uncached_indices:
-                    h = text_hashes[idx]
-                    cached[h] = [0.0] * self.dims
+                raise
 
         # Assemble results in original order
         return [cached[text_hashes[i]] for i in range(len(texts))]

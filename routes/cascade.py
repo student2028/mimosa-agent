@@ -159,7 +159,7 @@ async def cascade_resume(cascade_id: str):
 async def cascade_trajectory(cascade_id: str):
     """Return structured trajectory data for a cascade, restoring from checkpoint if needed."""
     CORTEX_DIR, _, get_session_manager, _ = _get_deps()
-    sm = get_session_manager(checkpoint_dir=str(CORTEX_DIR / "checkpoints"))
+    sm = get_session_manager()
     session = sm.get_session(cascade_id)
     if not session:
         checkpoint_path = CORTEX_DIR / "checkpoints" / f"checkpoint_{cascade_id}.json"

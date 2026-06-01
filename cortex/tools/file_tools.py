@@ -90,6 +90,15 @@ def _invalidate_file_cache(path: str, context: ExecutionContext) -> None:
         context.file_read_cache.pop(path, None)
 
 
+def _check_path_allowed(path: str, context: ExecutionContext, step_type: StepType) -> StepResult | None:
+    if context.is_path_allowed(path):
+        return None
+    return StepResult.error_result(
+        f"Path '{path}' is outside allowed workspace paths.",
+        step_type,
+    )
+
+
 class ViewFileTool(Tool):
     """
     View file contents with optional line range.
@@ -157,6 +166,10 @@ class ViewFileTool(Tool):
 
         if not os.path.isfile(path):
             return StepResult.error_result(f"Not a file: {path}", StepType.VIEW_FILE)
+
+        blocked = _check_path_allowed(path, context, StepType.VIEW_FILE)
+        if blocked is not None:
+            return blocked
 
         try:
             content = _read_file_cached(path, context)
@@ -252,8 +265,14 @@ class WriteToFileTool(Tool):
                 StepType.WRITE_TO_FILE,
             )
 
+        blocked = _check_path_allowed(path, context, StepType.WRITE_TO_FILE)
+        if blocked is not None:
+            return blocked
+
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
+            parent = os.path.dirname(path)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(content)
             _invalidate_file_cache(path, context)
@@ -322,31 +341,36 @@ class ListDirectoryTool(Tool):
         if not os.path.isdir(dir_path):
             return StepResult.error_result(f"Not a directory: {dir_path}", StepType.LIST_DIRECTORY)
 
+        blocked = _check_path_allowed(dir_path, context, StepType.LIST_DIRECTORY)
+        if blocked is not None:
+            return blocked
+
         entries = []
+        max_depth = max(1, int(max_depth))
         try:
-            for entry in sorted(os.listdir(dir_path)):
-                full_path = os.path.join(dir_path, entry)
-                if os.path.isdir(full_path):
+            for root, dirs, files in os.walk(dir_path):
+                depth = 0 if root == dir_path else len(os.path.relpath(root, dir_path).split(os.sep))
+                if depth >= max_depth:
+                    dirs.clear()
+                indent = "  " * depth
+                if root != dir_path:
+                    entries.append(f"{indent}📁 {os.path.basename(root)}/")
+                for name in sorted(files):
+                    full_path = os.path.join(root, name)
                     try:
-                        child_count = len(os.listdir(full_path))
-                    except PermissionError:
-                        child_count = -1
-                    entries.append(f"  📁 {entry}/ ({child_count} items)")
-                else:
-                    try:
-                        size = os.path.getsize(full_path)
-                        size_str = _format_size(size)
+                        size_str = _format_size(os.path.getsize(full_path))
                     except OSError:
                         size_str = "?"
-                    entries.append(f"  📄 {entry} ({size_str})")
+                    rel_name = name if root == dir_path else os.path.join(os.path.relpath(root, dir_path), name)
+                    entries.append(f"{indent}  📄 {rel_name} ({size_str})")
         except PermissionError:
             return StepResult.error_result(f"Permission denied: {dir_path}", StepType.LIST_DIRECTORY)
 
-        header = f"Directory: {dir_path} ({len(entries)} items)\n"
+        header = f"Directory: {dir_path} (max depth {max_depth}, {len(entries)} entries)\n"
         return StepResult(
             output=header + "\n".join(entries) if entries else header + "  (empty)",
             step_type=StepType.LIST_DIRECTORY,
-            metadata={"path": dir_path, "count": len(entries)},
+            metadata={"path": dir_path, "count": len(entries), "max_depth": max_depth},
         )
 
     async def async_execute(
@@ -410,6 +434,10 @@ class FindTool(Tool):
                 f"SearchDirectory not found or not a directory: {search_dir}",
                 StepType.FIND,
             )
+
+        blocked = _check_path_allowed(search_dir, context, StepType.FIND)
+        if blocked is not None:
+            return blocked
 
         results = []
         max_results = 50
@@ -519,6 +547,10 @@ class ReplaceFileContentTool(Tool):
 
         if not os.path.exists(path):
             return StepResult.error_result(f"File not found: {path}", StepType.CODE_ACTION)
+
+        blocked = _check_path_allowed(path, context, StepType.CODE_ACTION)
+        if blocked is not None:
+            return blocked
 
         try:
             content = _read_file_cached(path, context)

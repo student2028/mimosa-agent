@@ -32,7 +32,7 @@ class RunnerDeps:
 
     def session_manager(self, **kwargs: Any) -> Any:
         if self.get_session_manager is not None:
-            return self.get_session_manager(**kwargs)
+            return self.get_session_manager()
         from cortex.state.session import get_session_manager
 
-        return get_session_manager(**kwargs)
+        return get_session_manager()

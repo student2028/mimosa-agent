@@ -1,101 +1,35 @@
 """
 Cortex Engine — CascadeExecutor, the heart of the Agent loop.
-
-Implements the core component/executors.CascadeExecutor, implementing:
-  1. User input → Build prompt → Call LLM → Parse tool calls → Execute → Record → Loop
-  2. Token budget management for context window
-  3. Checkpoint/resume for crash recovery
-  4. Lifecycle hooks at each stage
-  5. Structured logging with timing
-  6. Graceful termination on multiple conditions
-  7. Prompt section assembly (system + memory + tools + history + user)
-
-This is a production-grade implementation, not a toy.
 """
 
 from __future__ import annotations
 
-import asyncio
-import copy
-import hashlib
-import json
 import logging
 import os
-from pathlib import Path
-import re
-import threading
-import time
-
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable
 
-
-from cortex.config.settings import (
-    CascadeConfig,
-    CascadeRunStatus,
-    HookAction,
-)
+from cortex.config.settings import CascadeConfig, CascadeRunStatus
 from cortex.core.errors import friendly_error_message
 from cortex.core.registration import register_default_tools, register_mcp_tools, register_mcp_tools_from_config
-from cortex.core import llm_invoke, prompt_builder, token_budget, tool_runner
-from cortex.core import checkpoint, run_loop
-from cortex.core.prompt_builder import schedule_core_memory_extraction
+from cortex.core import checkpoint, llm_invoke, prompt_builder, run_loop, token_budget, tool_runner
+from cortex.core import turn_lifecycle
 from cortex.llm.budget import append_marathon_budget_to_messages
 from cortex.llm.client import CompletionResult, LLMClient
-from cortex.llm.message import ChatMessage, Role, ToolCall
-from cortex.memory.extractor import (
-    extract_session_memories,
-    store_behavior_observations,
-    store_immediate_user_preference,
-    store_question_observations,
-)
-from cortex.memory.manager import MemoryManager, compact_tool_results_for_llm
-from cortex.tools.base import ExecutionContext, StepResult, StepSource, StepStatus, StepType
+from cortex.llm.message import ChatMessage
+from cortex.memory.manager import MemoryManager
+from cortex.tools.base import ExecutionContext, StepResult, StepType, resolve_step_type
 from cortex.tools.registry import ToolRegistry
 from cortex.state.trajectory import (
     CortexTrajectory,
     CortexTrajectoryStep,
     TerminationReason,
-    TrajectoryType,
 )
 
 logger = logging.getLogger(__name__)
 
 
 class CascadeExecutor:
-    """
-    Core Agent execution engine.
-
-    This is the Python equivalent of the CascadeExecutor.
-    It orchestrates the complete Agent loop:
-
-    ```
-    User Input
-        ↓
-    Build System Prompt (with section overrides)
-        ↓
-    Inject Memories (SYSTEM-RETRIEVED-MEMORY)
-        ↓
-    Append Tool Definitions
-        ↓
-    Append Conversation History (from trajectory)
-        ↓
-    Call LLM (streaming or non-streaming)
-        ↓
-    Parse Response (native tool calls, or Hermes/XML fallback)
-        ↓
-    ┌─ If tool calls → Execute each tool → Record step → Loop back
-    │  (with pre/post hooks firing at each stage)
-    └─ If no tool calls → Return text response → Terminate
-    ```
-
-    Termination occurs when:
-    - LLM returns text without tool calls (NO_TOOL_CALL)
-    - Max invocations reached (MAX_INVOCATIONS)
-    - Finish tool is called (FINISH_TOOL)
-    - User cancels (USER_CANCELED)
-    - Unrecoverable error (ERROR)
-    """
+    """Core Agent execution engine."""
 
     def __init__(
         self,
@@ -113,35 +47,30 @@ class CascadeExecutor:
         self.memory_manager = memory_manager
         self.llm_client = llm_client or self._create_llm_client()
 
-        # Callbacks for UI integration
         self._on_step_start = on_step_start
         self._on_step_complete = on_step_complete
         self._on_llm_response = on_llm_response
         self._on_llm_chunk = on_llm_chunk
 
-
-        # State
         self._status = CascadeRunStatus.IDLE
         self._canceled = False
-        self._cancel_superseded = False  # True when cancel() was for a new request, not user stop
+        self._cancel_superseded = False
         self._trajectory: CortexTrajectory | None = None
-        self._terminal = None  # StatefulTerminal (lazy init)
+        self._terminal = None
         self._execution_context = self._create_execution_context()
-        self.child_executors: list['CascadeExecutor'] = []
+        self.child_executors: list[CascadeExecutor] = []
         self._current_tasks = set()
 
-        # Mode profile
-        from cortex.prompt.modes import get_mode_profile, CascadeMode
+        from cortex.prompt.modes import get_mode_profile
         self._mode_profile = get_mode_profile(config.mode, config.workspace_paths)
 
-        # Statistics
         self._total_prompt_tokens = 0
         self._total_completion_tokens = 0
         self._last_prompt_tokens = 0
         self._last_completion_tokens = 0
         self._last_compaction_flush_fingerprint: str | None = None
-        self.__utility_llm_client: LLMClient | None = None  # lazy init
-        self._llm_invocation_seq: int = 0  # Per-executor LLM invocation counter.
+        self.__utility_llm_client: LLMClient | None = None
+        self._llm_invocation_seq: int = 0
 
     @property
     def status(self) -> CascadeRunStatus:
@@ -152,22 +81,16 @@ class CascadeExecutor:
         return self.config.mode
 
     def set_mode(self, mode: str) -> None:
-        """Switch agent mode (ask/plan/code). Takes effect on next LLM call."""
         from cortex.prompt.modes import get_mode_profile
         self.config.mode = mode
         self._mode_profile = get_mode_profile(mode, self.config.workspace_paths)
-        logger.info(f"Mode switched to: {self._mode_profile.mode_name}")
+        logger.info("Mode switched to: %s", self._mode_profile.mode_name)
 
     @property
     def trajectory(self) -> CortexTrajectory | None:
         return self._trajectory
 
     def cancel(self, *, superseded: bool = False) -> None:
-        """Request cancellation of the current run.
-
-        ``superseded=True`` when a new message replaces this turn (same session);
-        ``False`` for explicit user stop via /cancel API.
-        """
         self._cancel_superseded = superseded
         self._canceled = True
         self._status = CascadeRunStatus.CANCELING
@@ -179,18 +102,12 @@ class CascadeExecutor:
             try:
                 task.cancel()
             except Exception as e:
-                logger.warning(f"Failed to cancel task: {e}")
-                
+                logger.warning("Failed to cancel task: %s", e)
         for child in self.child_executors:
             try:
                 child.cancel(superseded=superseded)
             except Exception as e:
-                logger.warning(f"Failed to cancel child executor: {e}")
-
-    def _max_invocations_message(self, default_message: str) -> str:
-        return default_message
-
-
+                logger.warning("Failed to cancel child executor: %s", e)
 
     def execute(
         self,
@@ -198,211 +115,17 @@ class CascadeExecutor:
         active_files: list[str] | None = None,
         images: list[dict] | None = None,
     ) -> str:
-        """
-        Execute the full Agent loop for a user input.
-
-        Returns the final text response from the Agent.
-        This is the main entry point, equivalent to CascadeExecutor.Execute() in Go.
-
-        Args:
-            user_input: The text message from the user.
-            active_files: Optional list of active file paths for context.
-            images: Optional list of image dicts with 'base64' and 'mime' keys
-                    for multimodal messages.
-        """
-        if self._status == CascadeRunStatus.RUNNING:
-            raise RuntimeError("⚠️ 当前会话有任务正在运行，请稍候再发 (Executor is already running)")
-
-        self._status = CascadeRunStatus.RUNNING
-        self._canceled = False
-        self._cancel_superseded = False
-        start_time = time.time()
-
-        if self.config.prompt.token_target > 0:
-            self._total_prompt_tokens = 0
-            self._total_completion_tokens = 0
-        self._last_prompt_tokens = 0
-        self._last_completion_tokens = 0
-        self._todo_nudge_retries = 0
-        self._empty_retries = 0
-
-        # Reuse existing trajectory (same chat), or create on first turn
-        if self._trajectory is None:
-            self._trajectory = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
-        self._trajectory.termination_reason = TerminationReason.UNSPECIFIED
-        logger.info(f"Starting cascade {self._trajectory.id} with model {self.config.model}")
-        self._execution_context.metadata["conversation_id"] = self._trajectory.id
-        self._execution_context.metadata["active_files"] = list(active_files or [])
-
-        # Record user input step (store images in metadata for trajectory replay)
-        user_step = self._trajectory.create_step(
-            step_type=StepType.USER_INPUT,
-            source=StepSource.USER_EXPLICIT,
-        )
-        user_step.output = user_input
-        if images:
-            user_step.metadata["images"] = images
-        user_step.mark_done(user_input)
-        
-        # Save a proactive pre-execution checkpoint so if we crash immediately, the session is persisted
-        if self.config.checkpoint_enabled and self.config.checkpoint_dir:
-            self._save_checkpoint()
-
+        start_time = turn_lifecycle.begin_turn(self, user_input, active_files, images)
         try:
-            result = self._run_loop(user_input, active_files)
+            return self._run_loop(user_input, active_files)
         except Exception as e:
-            self._trajectory.termination_reason = TerminationReason.ERROR
-            logger.error(f"Cascade failed: {e}", exc_info=True)
-            result = friendly_error_message(e)
-        finally:
-            self._status = CascadeRunStatus.IDLE
-            elapsed = time.time() - start_time
-            logger.info(
-                f"Cascade {self._trajectory.id} completed in {elapsed:.1f}s "
-                f"({len(self._trajectory)} steps, "
-                f"reason={self._trajectory.termination_reason.value}, "
-                f"tokens={self._total_prompt_tokens}+{self._total_completion_tokens})"
-            )
-
-            # Save checkpoint
-            if self.config.checkpoint_enabled and self.config.checkpoint_dir:
-                self._save_checkpoint()
-
-            # Auto-summarize conversation into memories
-            captured_immediate_preference = False
-            history_messages: list[ChatMessage] = []
             if self._trajectory:
-                history_messages = self._trajectory.build_message_history()
-            if (
-                self.memory_manager
-                and history_messages
-                and self.config.memory_enabled
-                and self.config.is_feature_enabled("CASCADE_ENABLE_AUTOMATED_MEMORIES")
-            ):
-                try:
-                    captured_immediate_preference = store_immediate_user_preference(
-                        history_messages,
-                        self.memory_manager,
-                        conversation_id=self._trajectory.id,
-                    )
-                except Exception as e:
-                    logger.warning("Immediate user preference capture failed (non-fatal): %s", e)
-
-            if (
-                self.memory_manager
-                and self._trajectory
-                and len(self._trajectory) > 1
-                and self.config.is_feature_enabled("CASCADE_ENABLE_AUTOMATED_MEMORIES")
-                and self._trajectory.termination_reason not in (
-                    TerminationReason.ERROR,
-                    TerminationReason.USER_CANCELED,
-                    TerminationReason.SUPERSEDED,
-                )
-            ):
-                try:
-                    conv_text = self._build_conversation_text()
-                    self._execution_context.metadata["conversation_text"] = conv_text
-                    if conv_text:
-                        auto_mems = self.memory_manager.auto_summarize_conversation(
-                            conversation_text=conv_text,
-                            llm_client=self._get_utility_llm_client(),
-                            model=self.config.effective_utility_model,
-                            conversation_id=self._trajectory.id,
-                            min_length=self.config.auto_memory_min_conversation_chars,
-                            max_input_chars=self.config.auto_memory_max_input_chars,
-                            max_items=self.config.auto_memory_max_items,
-                        )
-                        if auto_mems:
-                            logger.info(f"Auto-saved {len(auto_mems)} memories from conversation")
-                except Exception as e:
-                    logger.warning(f"Auto-summarize failed (non-fatal): {e}")
-
-            if (
-                self.memory_manager
-                and self._trajectory
-                and len(self._trajectory) > 1
-                and self.config.memory_enabled
-                and self.config.is_feature_enabled("CASCADE_ENABLE_AUTOMATED_MEMORIES")
-                and self._trajectory.termination_reason not in (
-                    TerminationReason.ERROR,
-                    TerminationReason.USER_CANCELED,
-                    TerminationReason.SUPERSEDED,
-                )
-            ):
-                try:
-                    behavior_mems = store_behavior_observations(
-                        self._trajectory,
-                        self.memory_manager,
-                    )
-                    if behavior_mems:
-                        logger.info(
-                            "Captured %s workflow behavior memories",
-                            len(behavior_mems),
-                        )
-                except Exception as e:
-                    logger.warning("Behavior memory capture failed (non-fatal): %s", e)
-
-            if (
-                self.memory_manager
-                and self._trajectory
-                and len(self._trajectory) > 1
-                and self.config.memory_enabled
-                and self.config.is_feature_enabled("CASCADE_ENABLE_AUTOMATED_MEMORIES")
-                and self._trajectory.termination_reason not in (
-                    TerminationReason.ERROR,
-                    TerminationReason.USER_CANCELED,
-                    TerminationReason.SUPERSEDED,
-                )
-            ):
-                try:
-                    question_mems = store_question_observations(
-                        self._trajectory,
-                        self.memory_manager,
-                    )
-                    if question_mems:
-                        logger.info(
-                            "Captured %s question-focus memories",
-                            len(question_mems),
-                        )
-                except Exception as e:
-                    logger.warning("Question-focus memory capture failed (non-fatal): %s", e)
-
-            # Save memories
-            if self.memory_manager:
-                self.memory_manager.save()
-                
-                # Auto-prune old cascade memories to prevent unbounded growth
-                try:
-                    pruned = self.memory_manager.prune()
-                    if pruned > 0:
-                        logger.info(f"Pruned {pruned} old auto-generated memories")
-                except Exception as e:
-                    logger.warning(f"Memory pruning failed: {e}")
-
-            if (
-                self.memory_manager
-                and self.memory_manager.core_memory
-                and self._trajectory
-                and len(self._trajectory) > 1
-                and self.config.memory_enabled
-                and self.config.is_feature_enabled("CASCADE_ENABLE_AUTOMATED_MEMORIES")
-                and self._trajectory.termination_reason
-                not in (
-                    TerminationReason.ERROR,
-                    TerminationReason.USER_CANCELED,
-                    TerminationReason.SUPERSEDED,
-                )
-                and not captured_immediate_preference
-            ):
-                if history_messages:
-                    schedule_core_memory_extraction(
-                        messages=history_messages,
-                        memory_manager=self.memory_manager,
-                        config=self.config,
-                        get_utility_llm=self._get_utility_llm_client,
-                    )
-
-        return result
+                self._trajectory.termination_reason = TerminationReason.ERROR
+            logger.error("Cascade failed: %s", e, exc_info=True)
+            return friendly_error_message(e)
+        finally:
+            turn_lifecycle.finalize_turn(self, start_time)
+            turn_lifecycle.run_post_turn_cleanup_sync(self)
 
     async def execute_async(
         self,
@@ -410,238 +133,27 @@ class CascadeExecutor:
         active_files: list[str] | None = None,
         images: list[dict] | None = None,
     ) -> str:
-        """
-        Native async execution path used by the FastAPI server.
-
-        This removes the old server-side thread bridge by letting the request
-        lifecycle await the engine directly. Individual blocking tools still use
-        their own async fallbacks when needed, but the entire conversation loop
-        no longer monopolizes one dedicated server thread.
-
-        Args:
-            user_input: The text message from the user.
-            active_files: Optional list of active file paths for context.
-            images: Optional list of image dicts with 'base64' and 'mime' keys
-                    for multimodal messages.
-        """
-        if self._status == CascadeRunStatus.RUNNING:
-            raise RuntimeError("⚠️ 当前会话有任务正在运行，请稍候再发 (Executor is already running)")
-
-        self._status = CascadeRunStatus.RUNNING
-        self._canceled = False
-        self._cancel_superseded = False
-        start_time = time.time()
-
-        if self.config.prompt.token_target > 0:
-            self._total_prompt_tokens = 0
-            self._total_completion_tokens = 0
-        self._last_prompt_tokens = 0
-        self._last_completion_tokens = 0
-        self._todo_nudge_retries = 0
-        self._empty_retries = 0
-
-        if self._trajectory is None:
-            self._trajectory = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
-        self._trajectory.termination_reason = TerminationReason.UNSPECIFIED
-        logger.info(f"Starting cascade {self._trajectory.id} with model {self.config.model}")
-        self._execution_context.metadata["conversation_id"] = self._trajectory.id
-        self._execution_context.metadata["active_files"] = list(active_files or [])
-
-        user_step = self._trajectory.create_step(
-            step_type=StepType.USER_INPUT,
-            source=StepSource.USER_EXPLICIT,
-        )
-        user_step.output = user_input
-        if images:
-            user_step.metadata["images"] = images
-        user_step.mark_done(user_input)
-
-        # Save a proactive pre-execution checkpoint so if we crash immediately,
-        # the newest user turn is still resumable after restart.
-        if self.config.checkpoint_enabled and self.config.checkpoint_dir:
-            self._save_checkpoint()
-
+        start_time = turn_lifecycle.begin_turn(self, user_input, active_files, images)
         try:
-            result = await self._run_loop_async(user_input, active_files)
+            return await self._run_loop_async(user_input, active_files)
         except Exception as e:
-            self._trajectory.termination_reason = TerminationReason.ERROR
-            logger.error(f"Cascade failed: {e}", exc_info=True)
-            result = friendly_error_message(e)
+            if self._trajectory:
+                self._trajectory.termination_reason = TerminationReason.ERROR
+            logger.error("Cascade failed: %s", e, exc_info=True)
+            return friendly_error_message(e)
         finally:
-            self._status = CascadeRunStatus.IDLE
-            elapsed = time.time() - start_time
-            logger.info(
-                f"Cascade {self._trajectory.id} completed in {elapsed:.1f}s "
-                f"({len(self._trajectory)} steps, "
-                f"reason={self._trajectory.termination_reason.value}, "
-                f"tokens={self._total_prompt_tokens}+{self._total_completion_tokens})"
+            turn_lifecycle.finalize_turn(self, start_time)
+            trajectory, memory_manager, config, conv_text, history = (
+                turn_lifecycle.snapshot_turn_for_cleanup(self)
             )
-
-            # Checkpoint is fast (local JSON write) — keep synchronous
-            if self.config.checkpoint_enabled and self.config.checkpoint_dir:
-                self._save_checkpoint()
-
-            # ── Fire-and-forget post-processing ──
-            # Snapshot all turn-specific data NOW — before the executor can be
-            # reused for a new turn.  The background task receives immutable
-            # copies, eliminating cross-turn race conditions.
-            _snapshot_trajectory = self._trajectory
-            _snapshot_memory = self.memory_manager
-            _snapshot_config = copy.deepcopy(self.config)
-            _snapshot_conv_text = ""
-            _snapshot_history: list[ChatMessage] = []
-            try:
-                _snapshot_conv_text = self._build_conversation_text() if _snapshot_trajectory else ""
-                if _snapshot_trajectory:
-                    _snapshot_history = _snapshot_trajectory.build_message_history()
-            except Exception:
-                pass
-
-            asyncio.create_task(
-                self._post_turn_cleanup_async(
-                    trajectory=_snapshot_trajectory,
-                    memory_manager=_snapshot_memory,
-                    config=_snapshot_config,
-                    conv_text=_snapshot_conv_text,
-                    history_messages=_snapshot_history,
-                ),
-                name=f"post-turn-{_snapshot_trajectory.id[:8] if _snapshot_trajectory else 'unknown'}",
+            turn_lifecycle.schedule_async_post_turn_cleanup(
+                self,
+                trajectory=trajectory,
+                memory_manager=memory_manager,
+                config=config,
+                conv_text=conv_text,
+                history_messages=history,
             )
-
-        return result
-
-    async def _post_turn_cleanup_async(
-        self,
-        *,
-        trajectory: "CortexTrajectory",
-        memory_manager,
-        config,
-        conv_text: str,
-        history_messages: list[ChatMessage],
-    ) -> None:
-        """Background post-turn cleanup: memory extraction, pruning, etc.
-
-        Runs as a fire-and-forget task so the SSE DONE event is not delayed.
-        All parameters are frozen snapshots from the completed turn — the
-        method never reads self._trajectory or other mutable executor state,
-        so it's safe to run concurrently with a new turn on the same executor.
-        """
-        try:
-            if not trajectory or not memory_manager:
-                return
-
-            should_extract = (
-                len(trajectory) > 1
-                and config.is_feature_enabled("CASCADE_ENABLE_AUTOMATED_MEMORIES")
-                and trajectory.termination_reason
-                not in (
-                    TerminationReason.ERROR,
-                    TerminationReason.USER_CANCELED,
-                    TerminationReason.SUPERSEDED,
-                )
-            )
-
-            # 1. Auto-summarize conversation → LLM call (slowest part)
-            if should_extract and conv_text:
-                try:
-                    auto_mems = await memory_manager.auto_summarize_conversation_async(
-                        conversation_text=conv_text,
-                        llm_client=self._get_utility_llm_client(),
-                        model=config.effective_utility_model,
-                        conversation_id=trajectory.id,
-                        min_length=config.auto_memory_min_conversation_chars,
-                        max_input_chars=config.auto_memory_max_input_chars,
-                        max_items=config.auto_memory_max_items,
-                    )
-                    if auto_mems:
-                        logger.info(
-                            "Auto-saved %s memories from conversation", len(auto_mems)
-                        )
-                except Exception as e:
-                    logger.warning("Auto-summarize failed (non-fatal): %s", e)
-
-            # 2. Behavior observations
-            if should_extract and config.memory_enabled:
-                try:
-                    behavior_mems = store_behavior_observations(
-                        trajectory,
-                        memory_manager,
-                    )
-                    if behavior_mems:
-                        logger.info(
-                            "Captured %s workflow behavior memories",
-                            len(behavior_mems),
-                        )
-                except Exception as e:
-                    logger.warning("Behavior memory capture failed (non-fatal): %s", e)
-
-            # 3. Question observations
-            if should_extract and config.memory_enabled:
-                try:
-                    question_mems = store_question_observations(
-                        trajectory,
-                        memory_manager,
-                    )
-                    if question_mems:
-                        logger.info(
-                            "Captured %s question-focus memories",
-                            len(question_mems),
-                        )
-                except Exception as e:
-                    logger.warning("Question-focus memory capture failed (non-fatal): %s", e)
-
-            # 4. Immediate user preference
-            captured_immediate_preference = False
-            if (
-                history_messages
-                and config.memory_enabled
-                and config.is_feature_enabled("CASCADE_ENABLE_AUTOMATED_MEMORIES")
-            ):
-                try:
-                    captured_immediate_preference = store_immediate_user_preference(
-                        history_messages,
-                        memory_manager,
-                        conversation_id=trajectory.id,
-                    )
-                except Exception as e:
-                    logger.warning(
-                        "Immediate user preference capture failed (non-fatal): %s", e
-                    )
-
-            # 5. Save & prune
-            memory_manager.save()
-            try:
-                pruned = memory_manager.prune()
-                if pruned > 0:
-                    logger.info(f"Pruned {pruned} old auto-generated memories")
-            except Exception as e:
-                logger.warning(f"Memory pruning failed: {e}")
-
-            # 6. Core memory extraction
-            if (
-                memory_manager.core_memory
-                and trajectory
-                and len(trajectory) > 1
-                and config.memory_enabled
-                and config.is_feature_enabled("CASCADE_ENABLE_AUTOMATED_MEMORIES")
-                and trajectory.termination_reason
-                not in (
-                    TerminationReason.ERROR,
-                    TerminationReason.USER_CANCELED,
-                    TerminationReason.SUPERSEDED,
-                )
-                and not captured_immediate_preference
-            ):
-                if history_messages:
-                    schedule_core_memory_extraction(
-                        messages=history_messages,
-                        memory_manager=memory_manager,
-                        config=config,
-                        get_utility_llm=self._get_utility_llm_client,
-                    )
-
-        except Exception as e:
-            logger.warning("Post-turn cleanup failed (non-fatal): %s", e)
 
     def _run_loop(self, user_input: str, active_files: list[str] | None) -> str:
         return run_loop.run_loop(self, user_input, active_files)
@@ -695,14 +207,9 @@ class CascadeExecutor:
         return await tool_runner.execute_tool_async(self, tool_name, arguments)
 
     def _resolve_step_type(self, tool_name: str) -> StepType:
-        """Resolve tool name to StepType enum."""
-        try:
-            return StepType(tool_name)
-        except ValueError:
-            return StepType.MCP_TOOL  # Unknown tools treated as MCP tools
+        return resolve_step_type(tool_name)
 
     def _create_llm_client(self) -> LLMClient:
-        """Create the LLM client from config."""
         return LLMClient(
             api_key=self.config.api_key,
             api_base=self.config.api_base,
@@ -711,14 +218,8 @@ class CascadeExecutor:
         )
 
     def _get_utility_llm_client(self) -> LLMClient:
-        """Get the LLM client for utility tasks (memory summarization, context compaction).
-
-        If utility_api_base/utility_api_key are configured (different provider),
-        returns a separate client. Otherwise falls back to the main llm_client.
-        """
         if not self.config.utility_api_base and not self.config.utility_api_key:
             return self.llm_client
-
         if self.__utility_llm_client is None:
             self.__utility_llm_client = LLMClient(
                 api_key=self.config.utility_api_key or self.config.api_key,
@@ -734,27 +235,37 @@ class CascadeExecutor:
         return self.__utility_llm_client
 
     def _create_execution_context(self) -> ExecutionContext:
-        """Create the execution context for tool handlers."""
-        # Lazily initialize the shared terminal (PTY session)
         if self._terminal is None:
             from cortex.utils.terminal import StatefulTerminal
-            cwd = self.config.workdir or (self.config.workspace_paths[0] if self.config.workspace_paths else os.getcwd())
+            cwd = self.config.workdir or (
+                self.config.workspace_paths[0] if self.config.workspace_paths else os.getcwd()
+            )
             try:
                 self._terminal = StatefulTerminal(cwd)
-                logger.info(f"StatefulTerminal initialized (id={self._terminal.id}, cwd={cwd})")
+                logger.info(
+                    "StatefulTerminal initialized (id=%s, cwd=%s)",
+                    self._terminal.id,
+                    cwd,
+                )
             except (OSError, RuntimeError) as e:
-                logger.warning(f"Failed to create StatefulTerminal: {e}. Commands will use subprocess fallback.")
+                logger.warning(
+                    "Failed to create StatefulTerminal: %s. Commands will use subprocess fallback.",
+                    e,
+                )
 
         ctx = ExecutionContext(
             workspace_paths=self.config.workspace_paths,
-            cwd=self._terminal.get_cwd() if self._terminal else (self.config.workdir or (self.config.workspace_paths[0] if self.config.workspace_paths else os.getcwd())),
+            cwd=self._terminal.get_cwd() if self._terminal else (
+                self.config.workdir or (
+                    self.config.workspace_paths[0] if self.config.workspace_paths else os.getcwd()
+                )
+            ),
             allowed_paths=self.config.allowed_paths,
             memory_manager=self.memory_manager,
             config=self.config,
             tool_registry=self.tool_registry,
             shared_terminal=self._terminal,
         )
-        # Pass LLM client and model for tools that need LLM access
         ctx.metadata["llm_client"] = self.llm_client
         ctx.metadata["model"] = self.config.model
         ctx.metadata["server_port"] = int(os.environ.get("PORT", 8000))
@@ -762,7 +273,6 @@ class CascadeExecutor:
         return ctx
 
     def _inject_marathon_token_budget_if_needed(self, messages: list[ChatMessage]) -> None:
-        """Append marathon token_target instructions + stats to the system message."""
         append_marathon_budget_to_messages(
             messages,
             target_total_tokens=self.config.prompt.token_target,
@@ -831,7 +341,6 @@ class CascadeExecutor:
         checkpoint.save_checkpoint(self)
 
     def get_execution_stats(self) -> dict:
-        """Get execution statistics."""
         stats = {
             "status": self._status.value,
             "total_prompt_tokens": self._total_prompt_tokens,
@@ -847,7 +356,6 @@ class CascadeExecutor:
         return stats
 
 
-# Re-export for backward compatibility
 _friendly_error_message = friendly_error_message
 __all__ = [
     "CascadeExecutor",

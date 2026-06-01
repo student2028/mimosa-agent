@@ -62,6 +62,3 @@ desktop/src-tauri/target/
 
 sandbox/
 
-cortex/tests/memory.db
-cortex/tests/temp_core_memory*.json
-cortex/tests/audit/action_log.jsonl

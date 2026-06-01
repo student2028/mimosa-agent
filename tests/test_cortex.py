@@ -3207,11 +3207,14 @@ class TestEngine:
             executor._trajectory.termination_reason = TerminationReason.NO_TOOL_CALL
             return "done"
 
-        async def fake_cleanup(**kwargs):
+        async def fake_cleanup(_executor, **kwargs):
             captured.update(kwargs)
 
         monkeypatch.setattr(executor, "_run_loop_async", fake_run_loop_async)
-        monkeypatch.setattr(executor, "_post_turn_cleanup_async", fake_cleanup)
+        monkeypatch.setattr(
+            "cortex.core.turn_lifecycle.run_post_turn_cleanup_async",
+            fake_cleanup,
+        )
 
         async def run_case():
             result = await executor.execute_async("hello")

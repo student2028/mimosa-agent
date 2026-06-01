@@ -25,6 +25,11 @@ def _normalize_arguments(handler: Any, arguments: dict[str, Any]) -> dict[str, A
 
 
 def _check_tool_allowed(executor: CascadeExecutor, tool_name: str) -> StepResult | None:
+    if tool_name in executor.config.disabled_tools:
+        return StepResult.error_result(
+            f"Tool '{tool_name}' is disabled for this session."
+        )
+
     if tool_name in executor._mode_profile.blocked_tools:
         mode = executor._mode_profile.mode_name
         return StepResult.error_result(

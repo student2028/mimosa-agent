@@ -15,10 +15,7 @@ from cortex.memory.manager import MemoryManager
 def resolve_db_path(config: CascadeConfig) -> str:
     """Resolve the unified memory.db path from config."""
     if config.memory_file:
-        if config.memory_file.endswith(".json"):
-            root_dir = os.path.dirname(config.memory_file) or "."
-        else:
-            root_dir = os.path.dirname(config.memory_file) or "."
+        root_dir = os.path.dirname(config.memory_file) or "."
     elif config.checkpoint_dir:
         root_dir = os.path.dirname(config.checkpoint_dir) or config.checkpoint_dir
     elif config.workspace_paths:

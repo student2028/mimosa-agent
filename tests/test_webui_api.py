@@ -177,11 +177,12 @@ def _():
 # ════════════════════════════════════════════════
 # Summary
 # ════════════════════════════════════════════════
-print(f"\n{'─' * 40}")
-total = passed + failed + skipped
-print(f"Results: {passed} passed, {failed} failed, {skipped} skipped / {total} total")
-if failed:
-    print("⚠️  SOME TESTS FAILED")
-    sys.exit(1)
-else:
-    print("✅ All tests passed!")
+if __name__ == "__main__":
+    print(f"\n{'─' * 40}")
+    total = passed + failed + skipped
+    print(f"Results: {passed} passed, {failed} failed, {skipped} skipped / {total} total")
+    if failed:
+        print("⚠️  SOME TESTS FAILED")
+        sys.exit(1)
+    else:
+        print("✅ All tests passed!")

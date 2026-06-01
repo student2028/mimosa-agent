@@ -173,9 +173,84 @@ class TestSessionIndex:
         assert s["turn_count"] == 0
 
 
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 3. Notification History
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+class TestLegacyDbMigration:
+    def _create_legacy_db(self, path: Path, rows: list[tuple]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        import sqlite3
+
+        conn = sqlite3.connect(str(path))
+        conn.executescript(
+            """
+            CREATE TABLE sessions (
+                cascade_id TEXT PRIMARY KEY,
+                title TEXT NOT NULL DEFAULT '',
+                mode TEXT NOT NULL DEFAULT 'code',
+                model TEXT NOT NULL DEFAULT '',
+                agent_id TEXT NOT NULL DEFAULT '',
+                execution_context TEXT NOT NULL DEFAULT '{}',
+                turn_count INTEGER NOT NULL DEFAULT 0,
+                created_at REAL NOT NULL,
+                last_active REAL NOT NULL
+            );
+            """
+        )
+        conn.executemany(
+            """INSERT INTO sessions
+               (cascade_id, title, mode, model, agent_id, execution_context,
+                turn_count, created_at, last_active)
+               VALUES (?, ?, 'code', '', '', '{}', 0, ?, ?)""",
+            rows,
+        )
+        conn.commit()
+        conn.close()
+
+    def test_migrates_legacy_checkpoints_db(self, tmp_dir):
+        from cortex.state.db import CortexDB
+
+        main_path = tmp_dir / "cortex.db"
+        legacy_path = tmp_dir / "checkpoints" / "cortex.db"
+        self._create_legacy_db(
+            legacy_path,
+            [("legacy-sess", "Legacy Title", 1.0, 2.0)],
+        )
+
+        db = CortexDB(main_path)
+        sessions = {s["cascade_id"]: s for s in db.list_sessions()}
+
+        assert "legacy-sess" in sessions
+        assert sessions["legacy-sess"]["title"] == "Legacy Title"
+        assert not legacy_path.exists()
+        assert legacy_path.with_name("cortex.db.migrated").exists()
+
+    def test_legacy_migration_upserts_existing_sessions(self, tmp_dir):
+        from cortex.state.db import CortexDB
+
+        main_path = tmp_dir / "cortex.db"
+        legacy_path = tmp_dir / "checkpoints" / "cortex.db"
+
+        db = CortexDB(main_path)
+        db.upsert_session(
+            "shared",
+            {"title": "Main copy", "created_at": 1.0, "last_active": 1.0},
+        )
+        db.close()
+
+        self._create_legacy_db(
+            legacy_path,
+            [
+                ("shared", "Legacy copy", 1.0, 5.0),
+                ("legacy-only", "Only in legacy", 2.0, 3.0),
+            ],
+        )
+
+        db2 = CortexDB(main_path)
+        sessions = {s["cascade_id"]: s for s in db2.list_sessions()}
+
+        assert sessions["shared"]["title"] == "Legacy copy"
+        assert sessions["shared"]["last_active"] == 5.0
+        assert sessions["legacy-only"]["title"] == "Only in legacy"
+        assert not legacy_path.exists()
+
 
 class TestNotifications:
     def test_add_and_get(self, db):
