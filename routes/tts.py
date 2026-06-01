@@ -14,6 +14,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 logger = logging.getLogger(__name__)
 
+from host.app_state import get_mimosa_state
+
 router = APIRouter(tags=["tts"])
 
 # ── Constants ──
@@ -25,8 +27,7 @@ TTS_API_KEY = os.environ.get("DASHSCOPE_API_KEY", "")
 
 # ── TTS output directory (from server) ──
 def _get_tts_output_dir() -> Path:
-    from server import CORTEX_DIR
-    return CORTEX_DIR / "tts_cache"
+    return get_mimosa_state().cortex_dir / "tts_cache"
 
 
 # Configure dashscope once at import

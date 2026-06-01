@@ -10,12 +10,13 @@ from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 
+from host.app_state import get_mimosa_state
+
 router = APIRouter(prefix="/v1/mcp", tags=["mcp"])
 
 
 def _get_mcp_manager():
-    from server import _mcp_manager
-    return _mcp_manager
+    return get_mimosa_state().mcp_manager
 
 
 @router.get("")

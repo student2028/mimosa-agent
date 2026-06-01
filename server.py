@@ -10,191 +10,103 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import html as _html
 import json
 import logging
 import os
-import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Callable
-from urllib.parse import urlsplit, urlparse, unquote
-
-import httpx
+from typing import Any
 
 from fastapi import FastAPI, Request
-from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, FileResponse, Response
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
-
-from dotenv import load_dotenv
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from cortex import __version__ as _MIMOSA_VERSION
 from cortex.config.settings import CascadeConfig
-from cortex.config.constants import SSEEvent
-from cortex.core.engine import CascadeExecutor
-from cortex.core.registration import register_default_tools, register_mcp_tools
-from cortex.llm.client import LLMClient
-from cortex.extensions.mcp_manager import MCPManager
+from cortex.integrations.auth import BearerTokenMiddleware
 from cortex.memory.runtime import build_memory_manager
-from cortex.state.session import get_session_manager, CascadeRunState
-from cortex.tools.registry import ToolRegistry
+from cortex.state.session import get_session_manager
 from cortex.streaming.runner import (
     StreamingAgentRunner,
     _format_sse_event,
     _normalize_chat_mode,
     _sse_event,
 )
-from cortex.streaming.deps import RunnerDeps
+from cortex.utils.recovery import AutoRecoveryManager
+from host.app_state import MimosaState, bootstrap_mimosa_state
+from host.request_url import infer_public_base_url, normalize_public_base_url
 
 logging.basicConfig(level=logging.WARNING)
 logger = logging.getLogger(__name__)
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# Config — loaded from .env
+# Application state (paths, providers, MCP, notifications)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 BASE_DIR = Path(__file__).parent
-CORTEX_DIR = BASE_DIR / ".cortex"
-SKILLS_DIR = CORTEX_DIR / "skills"
-CONFIG_FILE = CORTEX_DIR / "config.json"
-AGENT_PROFILES_FILE = CORTEX_DIR / "agent_profiles.json"
-TASKS_DIR = CORTEX_DIR / "tasks"
-FEISHU_DIR = BASE_DIR / "feishu"
-FEISHU_DATA_DIR = FEISHU_DIR / "data"
-FEISHU_CHATS_FILE = FEISHU_DATA_DIR / "feishu_chats.json"
-WECHAT_DIR = BASE_DIR / "wechat"
-WECHAT_DATA_DIR = WECHAT_DIR / "data"
-WECHAT_NOTIFY_QUEUE_FILE = WECHAT_DATA_DIR / "notify_queue.json"
-AUTH_TOKEN_FILE = CORTEX_DIR / "auth_token"
+mimosa: MimosaState = bootstrap_mimosa_state(BASE_DIR)
 
-# Load .env file
-load_dotenv(BASE_DIR / ".env")
-
-
-# ── Auth token management (cortex.integrations.auth) ──
-from cortex.integrations.auth import load_or_create_auth_token, BearerTokenMiddleware
-
-AUTH_TOKEN: str = load_or_create_auth_token(CORTEX_DIR)
-
-# ── Provider discovery (cortex.extensions.providers) ──
-from cortex.extensions.providers import init_providers, resolve_model_selection as _resolve_model_impl
-
-(
-    _provider_cfgs,
-    _provider_cfg_map,
-    _active_provider_cfg,
-    MODEL_OPTIONS,
-    DEFAULT_API_BASE,
-    DEFAULT_API_KEY,
-) = init_providers()
+# Backward-compatible module-level aliases (tests and legacy imports)
+CORTEX_DIR = mimosa.cortex_dir
+SKILLS_DIR = mimosa.skills_dir
+CONFIG_FILE = mimosa.config_file
+AGENT_PROFILES_FILE = mimosa.agent_profiles_file
+TASKS_DIR = mimosa.paths.tasks_dir
+FEISHU_DIR = mimosa.paths.feishu_dir
+FEISHU_DATA_DIR = mimosa.paths.feishu_data_dir
+FEISHU_CHATS_FILE = mimosa.feishu_chats_file
+WECHAT_DIR = mimosa.paths.wechat_dir
+WECHAT_DATA_DIR = mimosa.paths.wechat_data_dir
+WECHAT_NOTIFY_QUEUE_FILE = mimosa.paths.wechat_notify_queue_file
+AUTH_TOKEN_FILE = mimosa.paths.auth_token_file
+AUTH_TOKEN = mimosa.auth_token
+MODEL_OPTIONS = mimosa.model_options
+DEFAULT_API_BASE = mimosa.default_api_base
+DEFAULT_API_KEY = mimosa.default_api_key
+_provider_cfgs = mimosa.provider_cfgs
+_provider_cfg_map = mimosa.provider_cfg_map
+_active_provider_cfg = mimosa.active_provider_cfg
+_mcp_manager = mimosa.mcp_manager
+_server_start_time = mimosa.server_start_time
+_cortex_db = mimosa.cortex_db
+_notification_manager = mimosa.notification_manager
+WEBHOOK_HISTORY_FILE = mimosa.webhook_history_file
+_webhook_history_lock = mimosa.webhook_history_lock
+_webhook_semaphore = mimosa.webhook_semaphore
+_global_rules = mimosa.global_rules
 
 
 def _resolve_model_selection(model_id: str | None) -> dict[str, Any]:
-    return _resolve_model_impl(
-        model_id,
-        provider_cfg_map=_provider_cfg_map,
-        provider_cfgs=_provider_cfgs,
-        active_provider_cfg=_active_provider_cfg,
-        model_options=MODEL_OPTIONS,
-    )
-
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# Global state helpers
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-_global_rules: str = ""
+    return mimosa.resolve_model_selection(model_id)
 
 
 def _load_global_config() -> dict:
-    global _global_rules
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text("utf-8"))
-            _global_rules = data.get("rules", "")
-            return data
-        except (OSError, json.JSONDecodeError, ValueError):
-            pass
-    return {"rules": ""}
+    return mimosa.load_global_config()
 
 
 def _save_global_config(data: dict) -> None:
+    mimosa.save_global_config(data)
     global _global_rules
-    CORTEX_DIR.mkdir(parents=True, exist_ok=True)
-    _global_rules = data.get("rules", "")
-    CONFIG_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    _global_rules = mimosa.global_rules
 
 
 def _normalize_agent_profile(item: Any) -> dict[str, Any] | None:
-    if not isinstance(item, dict):
-        return None
-    agent_id = str(item.get("agent_id") or item.get("id") or "").strip() or uuid.uuid4().hex[:16]
-    name = str(item.get("name") or "").strip()
-    if not name:
-        return None
-    model = str(item.get("model") or "").strip()
-    role_prompt = str(item.get("role_prompt") or "").strip()
-    avatar = str(item.get("avatar") or "").strip()
-    raw_tags = item.get("tags")
-    tags = [str(tag).strip() for tag in raw_tags if str(tag).strip()] if isinstance(raw_tags, list) else []
-    metadata = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
-    raw_allowed_tools = item.get("allowed_tools")
-    allowed_tools = [str(t).strip() for t in raw_allowed_tools if str(t).strip()] if isinstance(raw_allowed_tools, list) else []
-    raw_skills = item.get("skills")
-    skills = [str(s).strip() for s in raw_skills if str(s).strip()] if isinstance(raw_skills, list) else []
-    created_at = item.get("created_at")
-    updated_at = item.get("updated_at")
-    now = time.time()
-    return {
-        "agent_id": agent_id,
-        "name": name,
-        "model": model,
-        "role_prompt": role_prompt,
-        "avatar": avatar,
-        "tags": tags,
-        "allowed_tools": allowed_tools,
-        "skills": skills,
-        "metadata": dict(metadata),
-        "created_at": float(created_at) if isinstance(created_at, (int, float)) else now,
-        "updated_at": float(updated_at) if isinstance(updated_at, (int, float)) else now,
-    }
+    return mimosa.normalize_agent_profile(item)
 
 
 def _load_agent_profiles() -> list[dict[str, Any]]:
-    if not AGENT_PROFILES_FILE.exists():
-        return []
-    try:
-        raw = json.loads(AGENT_PROFILES_FILE.read_text("utf-8"))
-    except (Exception, BaseException) as e:
-        if isinstance(e, (KeyboardInterrupt, asyncio.CancelledError)):
-            raise
-        logger.warning("Failed to read agent profiles: %s", e)
-        return []
-    if not isinstance(raw, list):
-        return []
-    profiles: list[dict[str, Any]] = []
-    for item in raw:
-        normalized = _normalize_agent_profile(item)
-        if normalized:
-            profiles.append(normalized)
-    return profiles
+    return mimosa.load_agent_profiles()
 
 
 def _save_agent_profiles(profiles: list[dict[str, Any]]) -> None:
-    CORTEX_DIR.mkdir(parents=True, exist_ok=True)
-    AGENT_PROFILES_FILE.write_text(
-        json.dumps(profiles, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    mimosa.save_agent_profiles(profiles)
 
 
 def _get_agent_profile(agent_id: str) -> dict[str, Any] | None:
-    for profile in _load_agent_profiles():
-        if profile["agent_id"] == agent_id:
-            return profile
-    return None
+    return mimosa.get_agent_profile(agent_id)
 
 
 def _get_agent_profile_safe(agent_id: str) -> dict[str, Any] | None:
@@ -226,14 +138,6 @@ def _resolve_runner_model(
     agent_id: str = "",
     bound_profile: dict[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any] | None]:
-    """
-    Resolve the effective runner model for request-bound agent execution.
-
-    Priority:
-    1. Request model
-    2. Valid agent profile model
-    3. Server default model
-    """
     requested = str(requested_model or "").strip()
     profile = bound_profile if bound_profile is not None else _get_agent_profile_safe(agent_id)
     profile_model = str((profile or {}).get("model") or "").strip()
@@ -254,73 +158,13 @@ def _resolve_runner_model(
 
 
 def _agent_profile_summary(profile: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "agent_id": profile["agent_id"],
-        "name": profile["name"],
-        "model": profile["model"],
-        "role_prompt": profile["role_prompt"],
-        "avatar": profile.get("avatar", ""),
-        "tags": list(profile.get("tags") or []),
-        "allowed_tools": list(profile.get("allowed_tools") or []),
-        "skills": list(profile.get("skills") or []),
-        "metadata": dict(profile.get("metadata") or {}),
-        "created_at": profile["created_at"],
-        "updated_at": profile["updated_at"],
-    }
+    return mimosa.agent_profile_summary(profile)
 
 
-# Load on startup
-_load_global_config()
+def build_runner_deps():
+    from cortex.streaming.deps import RunnerDeps
+    from cortex.state.session import get_session_manager
 
-# ── MCP Manager ──
-_mcp_manager = MCPManager(config_dir=str(CORTEX_DIR))
-_mcp_manager.load_config()
-_server_start_time = time.time()
-
-# ── Unified SQLite Persistence ──
-from cortex.state.db import CortexDB, get_db as _get_cortex_db
-_cortex_db = CortexDB(str(CORTEX_DIR / "cortex.db"))
-
-# ── Notification Manager ──
-from cortex.integrations.notify import (
-    DesktopChannel,
-    
-    Notification,
-    NotificationManager,
-    WeChatChannel,
-    WebhookChannel,
-)
-
-_notification_manager = NotificationManager(db=_cortex_db)
-_notification_manager.register(DesktopChannel())
-
-_notification_manager.register(WeChatChannel(queue_file=WECHAT_NOTIFY_QUEUE_FILE))
-# Webhook channel is configured dynamically via /v1/notify/config
-_webhook_url = os.environ.get("NOTIFY_WEBHOOK_URL", "")
-if not _webhook_url:
-    # Try restoring from persisted config
-    try:
-        if CONFIG_FILE.exists():
-            _saved_cfg = json.loads(CONFIG_FILE.read_text("utf-8"))
-            _webhook_url = _saved_cfg.get("notifications", {}).get("webhook_url", "")
-            _webhook_headers = _saved_cfg.get("notifications", {}).get("webhook_headers", {})
-            if _webhook_url:
-                _notification_manager.register(WebhookChannel(url=_webhook_url, headers=_webhook_headers))
-                logger.info("Restored webhook notification channel from config.json")
-    except (OSError, json.JSONDecodeError, KeyError):
-        pass
-if not _webhook_url:
-    _notification_manager.register(WebhookChannel())  # disabled by default
-elif os.environ.get("NOTIFY_WEBHOOK_URL"):
-    _notification_manager.register(WebhookChannel(url=_webhook_url))
-
-WEBHOOK_HISTORY_FILE = CORTEX_DIR / "webhook_history.json"
-_webhook_history_lock = threading.Lock()
-_webhook_semaphore = asyncio.Semaphore(3)  # max 3 concurrent webhook agents
-
-
-def build_runner_deps() -> RunnerDeps:
-    """Construct runner dependencies from server globals."""
     return RunnerDeps(
         global_rules=_global_rules,
         default_api_key=DEFAULT_API_KEY,
@@ -336,67 +180,17 @@ def build_runner_deps() -> RunnerDeps:
 
 
 def _trust_forwarded_origin() -> bool:
-    v = (os.environ.get("CORTEX_TRUST_X_FORWARDED_ORIGIN") or "").strip().lower()
-    return v in ("1", "true", "yes", "on")
+    from host.request_url import trust_forwarded_origin
+
+    return trust_forwarded_origin()
 
 
 def _normalize_public_base_url(raw: str) -> str:
-    """
-    Normalize an origin to ``scheme://host[:port]``.
-
-    Rejects unsafe or malformed values such as paths, queries, fragments,
-    userinfo, or unsupported schemes. Returns ``""`` when invalid.
-    """
-    text = (raw or "").strip()
-    if not text or any(ch in text for ch in ("\r", "\n", "\t", " ", "<", ">", "`", '"', "'")):
-        return ""
-
-    try:
-        parsed = urlsplit(text)
-    except ValueError:
-        return ""
-
-    scheme = (parsed.scheme or "").lower()
-    if scheme not in {"http", "https"}:
-        return ""
-    if parsed.username or parsed.password:
-        return ""
-    if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-        return ""
-
-    hostname = parsed.hostname
-    if not hostname:
-        return ""
-
-    port = parsed.port
-    if ":" in hostname and not hostname.startswith("["):
-        host = f"[{hostname}]"
-    else:
-        host = hostname
-    if port is not None:
-        return f"{scheme}://{host}:{port}"
-    return f"{scheme}://{host}"
+    return normalize_public_base_url(raw)
 
 
 def _infer_public_base_url(request: Request) -> str:
-    """
-    HTTP origin the client used to reach this API — typically the same string as the
-    mobile app's configured backend URL.
-
-    ``X-Forwarded-*`` is only trusted when ``CORTEX_TRUST_X_FORWARDED_ORIGIN=1``.
-    This avoids letting arbitrary clients inject request-derived text into the
-    system prompt through spoofed proxy headers.
-    """
-    if _trust_forwarded_origin():
-        forwarded_host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
-        forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip()
-        if forwarded_host:
-            forwarded = _normalize_public_base_url(f"{forwarded_proto or request.url.scheme}://{forwarded_host}")
-            if forwarded:
-                return forwarded
-
-    base = _normalize_public_base_url(str(request.base_url).rstrip("/"))
-    return base
+    return infer_public_base_url(request)
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -420,15 +214,6 @@ async def _session_cleanup_loop(interval: float = 600, max_idle: float = 3600):
 
 
 def _phase6_signal_ports() -> list[int]:
-    """
-    Ports for the Phase 6 HTTP beacon.
-
-    Default ``9333`` may be occupied by Cursor/Electron remote debugging on
-    ``127.0.0.1:9333`` while still allowing a bind on ``0.0.0.0`` — local
-    clients would then hit the wrong listener. We try ``9333`` then ``19333``.
-
-    Override with ``CORTEX_PHASE6_PORT`` (comma-separated), e.g. ``9333`` or ``19333``.
-    """
     raw = (os.environ.get("CORTEX_PHASE6_PORT") or "").strip()
     if raw:
         return [int(x.strip()) for x in raw.split(",") if x.strip()]
@@ -436,16 +221,10 @@ def _phase6_signal_ports() -> list[int]:
 
 
 async def _start_phase6_signal_server() -> tuple[asyncio.AbstractServer, int] | None:
-    """
-    Minimal HTTP beacon — Phase 6 handshake (VoiceStreamSTT + sleep/cron tools).
-    GET any path → JSON status (includes bound ``port``). Returns ``None`` if no port worked.
-    """
-
     def _make_handler(listen_port: int):
         async def _handler(
             reader: asyncio.StreamReader, writer: asyncio.StreamWriter
         ) -> None:
-            # Drain HTTP request headers (do not use read(n) with large n — can stall).
             try:
                 await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=4.0)
             except (
@@ -508,37 +287,35 @@ async def _start_phase6_signal_server() -> tuple[asyncio.AbstractServer, int] | 
 async def lifespan(app: FastAPI):
     cleanup_task = asyncio.create_task(_session_cleanup_loop())
 
-    # Fire and forget recovery for abruptly interrupted sessions
     try:
-        from cortex.state.session import get_session_manager
-        from cortex.utils.recovery import AutoRecoveryManager
         asyncio.create_task(
             AutoRecoveryManager.start_auto_recovery(
-                session_manager=get_session_manager(checkpoint_dir=str(CORTEX_DIR / "checkpoints")),
+                session_manager=get_session_manager(
+                    checkpoint_dir=str(CORTEX_DIR / "checkpoints")
+                ),
                 base_runner_cls=StreamingAgentRunner,
                 notification_manager=_notification_manager,
-                hours_limit=2.0
+                hours_limit=2.0,
             )
         )
     except Exception as e:
-        logger.error(f"Auto recovery dispatch failed: {e}")
-        
+        logger.error("Auto recovery dispatch failed: %s", e)
+
     try:
         _connect_task = asyncio.create_task(_mcp_manager.connect_all_async())
         await _connect_task
     except (Exception, BaseException) as e:
-        logger.error(f"MCP startup connection failed (non-fatal): {e}")
+        logger.error("MCP startup connection failed (non-fatal): %s", e)
 
-    # ── Global Memory Manager (for REST API) ──
     try:
-        _mem_config = CascadeConfig()
-        _mem_config.workspace_paths = [str(Path.home())]
-        _mem_config.memory_file = str(CORTEX_DIR / "memories")
-        _mem_config.core_memory_file = str(CORTEX_DIR / "core_memory.json")
-        app.state.memory_manager = build_memory_manager(_mem_config)
+        mem_config = CascadeConfig()
+        mem_config.workspace_paths = [str(Path.home())]
+        mem_config.memory_file = str(CORTEX_DIR / "memories")
+        mem_config.core_memory_file = str(CORTEX_DIR / "core_memory.json")
+        app.state.memory_manager = build_memory_manager(mem_config)
         logger.warning("Global MemoryManager initialized")
     except (OSError, ImportError, ValueError) as e:
-        logger.error(f"MemoryManager init failed (non-fatal): {e}")
+        logger.error("MemoryManager init failed (non-fatal): %s", e)
         app.state.memory_manager = None
 
     _phase6_result = await _start_phase6_signal_server()
@@ -572,7 +349,7 @@ async def lifespan(app: FastAPI):
         except (Exception, BaseException) as e:
             if isinstance(e, (KeyboardInterrupt, asyncio.CancelledError)):
                 raise
-            logger.debug(f"MCP shutdown cleanup note: {e}")
+            logger.debug("MCP shutdown cleanup note: %s", e)
 
 
 app = FastAPI(
@@ -603,14 +380,9 @@ app = FastAPI(
     ],
     lifespan=lifespan,
 )
+app.state.mimosa = mimosa
 
-
-# ── Auth middleware ──
-
-
-# BearerTokenMiddleware from cortex.integrations.auth
 app.add_middleware(BearerTokenMiddleware, token=AUTH_TOKEN)
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
@@ -619,8 +391,6 @@ app.add_middleware(
     expose_headers=["*", "X-Request-ID", "X-Response-Time"],
 )
 
-
-# ── Request ID + Response Time middleware ──
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
     """Adds X-Request-ID and X-Response-Time to every response."""
@@ -635,11 +405,9 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         response.headers["X-Response-Time"] = f"{elapsed_ms}ms"
         return response
 
+
 app.add_middleware(RequestContextMiddleware)
 
-
-# ── Register modular route modules ──
-# ── Chat (re-export for tests) ──
 from routes.chat import coerce_message_text as _coerce_message_text
 
 from routes.auth import router as _auth_router
@@ -663,40 +431,34 @@ from routes.global_config import router as _global_config_router
 from routes.prompt_cards import router as _prompt_cards_router
 from routes.feishu import router as _feishu_router
 
-app.include_router(_auth_router)
-app.include_router(_memories_router)
-app.include_router(_skills_router)
-app.include_router(_notify_router)
-app.include_router(_agent_profiles_router)
-app.include_router(_webhook_router)
-app.include_router(_mcp_router)
-app.include_router(_tts_router)
-app.include_router(_cascade_router)
-app.include_router(_schedules_router)
-app.include_router(_chats_router)
-app.include_router(_app_router)
-app.include_router(_wechat_login_router)
-app.include_router(_chat_router)
-app.include_router(_health_router)
-app.include_router(_files_router)
-app.include_router(_models_router)
-app.include_router(_global_config_router)
-app.include_router(_prompt_cards_router)
-app.include_router(_feishu_router)
+for _router in (
+    _auth_router,
+    _memories_router,
+    _skills_router,
+    _notify_router,
+    _agent_profiles_router,
+    _webhook_router,
+    _mcp_router,
+    _tts_router,
+    _cascade_router,
+    _schedules_router,
+    _chats_router,
+    _app_router,
+    _wechat_login_router,
+    _chat_router,
+    _health_router,
+    _files_router,
+    _models_router,
+    _global_config_router,
+    _prompt_cards_router,
+    _feishu_router,
+):
+    app.include_router(_router)
 
 if os.environ.get("MIMOSA_ENABLE_DEBUG_ROUTES", "").strip().lower() in ("1", "true", "yes", "on"):
     from routes.debug import router as _debug_router
 
     app.include_router(_debug_router)
-
-
-
-# ── Notifications ──
-
-
-# ── Arenas / Multi-agent ──
-
-# ── Static files (webui) ──
 
 webui_dir = BASE_DIR / "webui"
 if webui_dir.is_dir():
@@ -711,17 +473,12 @@ async def root():
     return HTMLResponse("<h1>Mimosa</h1><p>WebUI not found. Place files in ./webui/</p>")
 
 
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# Entry point
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-
-
 if __name__ == "__main__":
     import uvicorn
+
     port = int(os.environ.get("PORT", 8000))
     token_display = AUTH_TOKEN[:8] + "…" + AUTH_TOKEN[-4:] if len(AUTH_TOKEN) > 16 else AUTH_TOKEN
-    print(f"╔══════════════════════════════════════════════════╗")
+    print("╔══════════════════════════════════════════════════╗")
     print(
         "║"
         + " " * 5
@@ -733,6 +490,6 @@ if __name__ == "__main__":
     print(f"║     http://localhost:{port}                       ║")
     print(f"║     Models: {len(MODEL_OPTIONS)} configured                      ║")
     print(f"║     Auth token: {token_display:<33}║")
-    print(f"║     Token file: .cortex/auth_token               ║")
-    print(f"╚══════════════════════════════════════════════════╝")
+    print("║     Token file: .cortex/auth_token               ║")
+    print("╚══════════════════════════════════════════════════╝")
     uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")

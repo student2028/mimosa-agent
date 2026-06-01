@@ -20,155 +20,19 @@ import threading
 import time
 import uuid
 from collections import Counter
-from dataclasses import replace
 from typing import Any
 
 from cortex.llm.message import ChatMessage, Role
 from cortex.memory.core_memory import CoreMemory
+from cortex.memory.entry import Memory
+from cortex.memory.tool_compaction import (
+    TOOL_RESULT_CLEAR_KEEP_RECENT,
+    TOOL_RESULT_CLEAR_MAX_CHARS,
+    compact_tool_results_for_llm,
+)
 from cortex.memory.types import MemoryActionType, MemorySource, MemoryTrigger
 
 logger = logging.getLogger(__name__)
-
-
-# ── Function result clearing (LLM prompt prep) ──
-# Older tool payloads are replaced with a short placeholder so the tool/assistant
-# chain stays intact without megabyte-long run_command/view_file dumps.
-
-TOOL_RESULT_CLEAR_KEEP_RECENT = 5
-TOOL_RESULT_CLEAR_MAX_CHARS = 1000
-
-_TOOL_RESULT_DISCARDED_TEMPLATE = (
-    "[Result discarded to save memory. Original length: {orig_len}. "
-    "If you still need this exact detailed output, please run the tool again.]"
-)
-
-
-def _tool_payload_char_len(content: str | list | None) -> int:
-    """Character length of tool message content (string or multimodal text parts)."""
-    if content is None:
-        return 0
-    if isinstance(content, str):
-        return len(content)
-    if isinstance(content, list):
-        total = 0
-        for part in content:
-            if isinstance(part, dict) and part.get("type") == "text":
-                total += len(part.get("text") or "")
-            elif isinstance(part, str):
-                total += len(part)
-        return total
-    return len(str(content))
-
-
-def compact_tool_results_for_llm(
-    messages: list[ChatMessage],
-    *,
-    keep_recent: int = TOOL_RESULT_CLEAR_KEEP_RECENT,
-    max_content_chars: int = TOOL_RESULT_CLEAR_MAX_CHARS,
-) -> list[ChatMessage]:
-    """
-    Clear oversized payloads from *older* tool (function result) messages.
-
-    The newest ``keep_recent`` tool messages are left unchanged. Among earlier
-    tool messages, those with content longer than ``max_content_chars`` are
-    replaced with a short placeholder; shorter old tool outputs are kept.
-    System, user, and assistant messages are never modified.
-    """
-    if not messages:
-        return messages
-    if keep_recent < 0:
-        return messages
-
-    tool_indices = [i for i, m in enumerate(messages) if m.role == Role.TOOL]
-    if len(tool_indices) <= keep_recent:
-        return messages
-
-    protected: set[int] = set()
-    if keep_recent > 0:
-        protected = set(tool_indices[-keep_recent:])
-
-    out = list(messages)
-    for i in tool_indices:
-        if i in protected:
-            continue
-        msg = out[i]
-        n = _tool_payload_char_len(msg.content)
-        if n <= max_content_chars:
-            continue
-        out[i] = replace(
-            msg,
-            content=_TOOL_RESULT_DISCARDED_TEMPLATE.format(orig_len=n),
-        )
-    return out
-
-
-# ── Memory dataclass ──
-
-class Memory:
-    """A single memory entry."""
-    __slots__ = (
-        "id", "content", "source", "trigger", "glob_pattern",
-        "tags", "created_at", "updated_at", "access_count",
-        "last_accessed_at", "conversation_id", "metadata",
-    )
-
-    def __init__(
-        self,
-        id: str | None = None,
-        content: str = "",
-        source: MemorySource = MemorySource.USER,
-        trigger: MemoryTrigger = MemoryTrigger.ALWAYS_ON,
-        glob_pattern: str | None = None,
-        tags: list[str] | None = None,
-        created_at: float | None = None,
-        updated_at: float | None = None,
-        access_count: int = 0,
-        last_accessed_at: float = 0.0,
-        conversation_id: str | None = None,
-        metadata: dict[str, Any] | None = None,
-    ):
-        self.id = id or uuid.uuid4().hex[:16]
-        self.content = content
-        self.source = source
-        self.trigger = trigger
-        self.glob_pattern = glob_pattern
-        self.tags = tags or []
-        self.created_at = created_at or time.time()
-        self.updated_at = updated_at or time.time()
-        self.access_count = access_count
-        self.last_accessed_at = last_accessed_at
-        self.conversation_id = conversation_id
-        self.metadata = metadata or {}
-
-    def to_dict(self) -> dict:
-        return {
-            "id": self.id, "content": self.content,
-            "source": self.source.value, "trigger": self.trigger.value,
-            "glob_pattern": self.glob_pattern, "tags": self.tags,
-            "created_at": self.created_at, "updated_at": self.updated_at,
-            "access_count": self.access_count,
-            "last_accessed_at": self.last_accessed_at,
-            "conversation_id": self.conversation_id,
-            "metadata": self.metadata,
-        }
-
-    @classmethod
-    def from_dict(cls, data: dict) -> Memory:
-        return cls(
-            id=data.get("id"),
-            content=data.get("content", ""),
-            source=MemorySource(data.get("source", "user")),
-            trigger=MemoryTrigger(data.get("trigger", "always_on")),
-            glob_pattern=data.get("glob_pattern"),
-            tags=data.get("tags", []),
-            created_at=data.get("created_at"),
-            updated_at=data.get("updated_at"),
-            access_count=data.get("access_count", 0),
-            last_accessed_at=data.get("last_accessed_at", 0.0),
-            conversation_id=data.get("conversation_id"),
-            metadata=data.get("metadata", {}),
-        )
-
 
 class MemoryManager:
     """

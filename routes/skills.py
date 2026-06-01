@@ -8,6 +8,8 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from host.app_state import get_mimosa_state
+
 router = APIRouter(prefix="/v1/skills", tags=["skills"])
 
 from cortex.config.env import get_real_home
@@ -15,8 +17,7 @@ USER_SKILLS_DIR = get_real_home() / ".agents" / "skills"
 
 
 def _get_project_skills_dir():
-    from server import SKILLS_DIR
-    return SKILLS_DIR
+    return get_mimosa_state().skills_dir
 
 
 def _validate_skill_name(name: str) -> str | None:

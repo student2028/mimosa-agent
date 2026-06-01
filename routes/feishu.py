@@ -11,16 +11,17 @@ from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 
+from host.app_state import get_mimosa_state
+
 router = APIRouter(prefix="/api", tags=["feishu"])
 
 
 def load_feishu_chat_records() -> list[dict]:
-    from server import FEISHU_CHATS_FILE
-
-    if not FEISHU_CHATS_FILE.exists():
+    feishu_chats_file = get_mimosa_state().feishu_chats_file
+    if not feishu_chats_file.exists():
         return []
     try:
-        data = json.loads(FEISHU_CHATS_FILE.read_text("utf-8"))
+        data = json.loads(feishu_chats_file.read_text("utf-8"))
         return data if isinstance(data, list) else []
     except (Exception, BaseException) as e:
         if isinstance(e, (KeyboardInterrupt, asyncio.CancelledError)):
@@ -30,9 +31,7 @@ def load_feishu_chat_records() -> list[dict]:
 
 
 def queue_feishu_notification(title: str, content: str) -> str:
-    from server import _notification_manager
-
-    notif = _notification_manager.notify(
+    notif = get_mimosa_state().notification_manager.notify(
         title=title,
         body=content,
         source="feishu_legacy",

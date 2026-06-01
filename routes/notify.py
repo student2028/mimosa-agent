@@ -11,17 +11,19 @@ from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 
+from host.app_state import get_mimosa_state
+
 router = APIRouter(prefix="/v1/notify", tags=["notify"])
 
 
 def _get_notification_manager():
-    from server import _notification_manager
-    return _notification_manager
+    return get_mimosa_state().notification_manager
 
 
 def _get_config_file():
-    from server import CONFIG_FILE
-    return CONFIG_FILE
+    import server
+
+    return server.CONFIG_FILE
 
 
 @router.post("")

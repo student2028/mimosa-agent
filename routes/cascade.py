@@ -10,13 +10,16 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 logger = logging.getLogger(__name__)
 
+from cortex.state.session import CascadeRunState, get_session_manager
+from cortex.streaming.runner import _format_sse_event
+from host.app_state import get_mimosa_state
+
 router = APIRouter(prefix="/v1/cascade", tags=["cascade"])
 
 
 def _get_deps():
-    from server import CORTEX_DIR, _format_sse_event
-    from cortex.state.session import get_session_manager, CascadeRunState
-    return CORTEX_DIR, _format_sse_event, get_session_manager, CascadeRunState
+    state = get_mimosa_state()
+    return state.cortex_dir, _format_sse_event, get_session_manager, CascadeRunState
 
 
 @router.post("/{cascade_id}/cancel")

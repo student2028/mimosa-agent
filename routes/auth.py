@@ -7,6 +7,8 @@ import hmac
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from routes.deps import mimosa
+
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
 # Loopback addresses that are allowed to retrieve the raw token.
@@ -14,10 +16,11 @@ router = APIRouter(prefix="/v1/auth", tags=["auth"])
 _LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 
 
-def _get_auth_token() -> str:
-    """Get the server's auth token from server module."""
-    from server import AUTH_TOKEN
-    return AUTH_TOKEN
+def _get_auth_token(request: Request | None = None) -> str:
+    if request is not None:
+        return mimosa(request).auth_token
+    from host.app_state import get_mimosa_state
+    return get_mimosa_state().auth_token
 
 
 def _is_loopback(request: Request) -> bool:

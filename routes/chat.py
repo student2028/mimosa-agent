@@ -53,9 +53,7 @@ def _save_uploaded_images(raw_images: list[dict]) -> tuple[list[dict], list[str]
     import base64 as _b64
     import mimetypes
 
-    from server import CORTEX_DIR
-
-    upload_dir = CORTEX_DIR / "uploads"
+    upload_dir = get_mimosa_state().cortex_dir / "uploads"
     upload_dir.mkdir(parents=True, exist_ok=True)
 
     enriched: list[dict] = []
@@ -84,7 +82,7 @@ async def _transcribe_audio_asr(audio_data: dict) -> str:
     import base64 as _b64
     import mimetypes
 
-    from server import CORTEX_DIR
+    from host.app_state import get_mimosa_state
 
     api_key = os.environ.get("SILICON_API_KEY", "")
     if not api_key:
@@ -99,7 +97,7 @@ async def _transcribe_audio_asr(audio_data: dict) -> str:
         ext = ".ogg"
 
     audio_bytes = _b64.b64decode(audio_data["base64"])
-    audio_dir = CORTEX_DIR / "uploads"
+    audio_dir = get_mimosa_state().cortex_dir / "uploads"
     audio_dir.mkdir(parents=True, exist_ok=True)
     audio_path = audio_dir / f"voice_{uuid.uuid4().hex[:12]}{ext}"
 
@@ -135,25 +133,18 @@ async def _transcribe_audio_asr(audio_data: dict) -> str:
 
 @router.post("/v1/chat/completions")
 async def chat_completions(request: Request):
+    import server
     from cortex.config.settings import CascadeConfig
-    from server import (
-        MODEL_OPTIONS,
-        StreamingAgentRunner,
-        _infer_public_base_url,
-        _normalize_chat_mode,
-        _resolve_runner_model,
-        build_runner_deps,
-    )
 
     body = await request.json()
-    if not MODEL_OPTIONS:
+    if not server.MODEL_OPTIONS:
         return JSONResponse({"error": "no models configured"}, status_code=503)
     messages = body.get("messages", [])
     cascade_id = body.get("cascade_id") or uuid.uuid4().hex[:16]
     explicit_prompt_append = str(body.get("system_prompt_append") or "").strip()
     agent_id = str(body.get("agent_id") or "").strip()
     workdir = str(body.get("workdir") or "").strip()
-    model, bound_profile = _resolve_runner_model(body.get("model"), agent_id=agent_id)
+    model, bound_profile = server._resolve_runner_model(body.get("model"), agent_id=agent_id)
     system_parts = [
         text
         for text in (
@@ -258,9 +249,9 @@ async def chat_completions(request: Request):
     if max_history_len > 0 and history_msgs and len(history_msgs) > max_history_len:
         history_msgs = history_msgs[-max_history_len:]
 
-    chat_mode = _normalize_chat_mode(body.get("mode"))
+    chat_mode = server._normalize_chat_mode(body.get("mode"))
 
-    runner = StreamingAgentRunner(
+    runner = server.StreamingAgentRunner(
         model=model,
         cascade_id=cascade_id,
         system_prompt_append=request_prompt_append,
@@ -269,9 +260,9 @@ async def chat_completions(request: Request):
         skills=list(skills) if isinstance(skills, list) else None,
         history_messages=history_msgs if history_msgs else None,
         mode=chat_mode,
-        public_base_url=_infer_public_base_url(request),
+        public_base_url=server._infer_public_base_url(request),
         workdir=workdir,
-        deps=build_runner_deps(),
+        deps=server.build_runner_deps(),
     )
     if bound_profile:
         runner._cached_profile = bound_profile

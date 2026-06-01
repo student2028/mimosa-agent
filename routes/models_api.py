@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import logging
 
-from dotenv import load_dotenv
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from cortex.core.registration import register_default_tools
 from cortex.tools.registry import ToolRegistry
+from routes.deps import mimosa
 
 logger = logging.getLogger(__name__)
 
@@ -16,35 +16,14 @@ router = APIRouter(tags=["models"])
 
 
 @router.get("/v1/models")
-async def list_models():
-    from server import MODEL_OPTIONS
-
-    return {"data": MODEL_OPTIONS}
+async def list_models(request: Request):
+    return {"data": mimosa(request).model_options}
 
 
 @router.post("/v1/providers/reload")
-async def reload_providers():
+async def reload_providers(request: Request):
     """Hot-reload providers from .env without restarting the server."""
-    import server
-    from server import BASE_DIR
-    from cortex.extensions.providers import init_providers
-
-    load_dotenv(BASE_DIR / ".env", override=True)
-    (
-        server._provider_cfgs,
-        server._provider_cfg_map,
-        server._active_provider_cfg,
-        server.MODEL_OPTIONS,
-        server.DEFAULT_API_BASE,
-        server.DEFAULT_API_KEY,
-    ) = init_providers()
-
-    return {
-        "status": "ok",
-        "active_provider": server._active_provider_cfg.get("provider", ""),
-        "providers": [cfg["provider"] for cfg in server._provider_cfgs],
-        "model_count": len(server.MODEL_OPTIONS),
-    }
+    return mimosa(request).reload_providers()
 
 
 @router.get("/v1/tools")

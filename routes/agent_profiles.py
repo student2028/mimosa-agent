@@ -8,55 +8,46 @@ import uuid
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from routes.deps import mimosa
+from host.app_state import get_mimosa_state
+
 router = APIRouter(prefix="/v1/agent-profiles", tags=["agent-profiles"])
 
 
-def _helpers():
-    """Import profile helpers from server module (avoids circular import at module level)."""
-    from server import (
-        _load_agent_profiles,
-        _save_agent_profiles,
-        _get_agent_profile,
-        _normalize_agent_profile,
-        _agent_profile_summary,
-    )
-    return (
-        _load_agent_profiles,
-        _save_agent_profiles,
-        _get_agent_profile,
-        _normalize_agent_profile,
-        _agent_profile_summary,
-    )
+def _state(request: Request | None = None):
+    if request is not None:
+        return mimosa(request)
+    return get_mimosa_state()
 
 
 @router.get("")
 async def list_agent_profiles():
-    load, _, _, _, summary = _helpers()
+    state = _state()
     profiles = sorted(
-        load(),
+        state.load_agent_profiles(),
         key=lambda item: (-item["updated_at"], item["name"].lower()),
     )
-    return {"profiles": [summary(p) for p in profiles]}
+    return {"profiles": [state.agent_profile_summary(p) for p in profiles]}
 
 
 @router.get("/{agent_id}")
 async def get_agent_profile(agent_id: str):
-    _, _, get, _, summary = _helpers()
-    profile = get(agent_id)
+    state = _state()
+    profile = state.get_agent_profile(agent_id)
     if not profile:
         return JSONResponse({"error": "agent profile not found"}, status_code=404)
-    return {"profile": summary(profile)}
+    return {"profile": state.agent_profile_summary(profile)}
 
 
 @router.post("")
 async def create_agent_profile(request: Request):
-    load, save, _, normalize, summary = _helpers()
+    state = _state(request)
     body = await request.json()
     name = str(body.get("name") or "").strip()
     if not name:
         return JSONResponse({"error": "name required"}, status_code=400)
     now = time.time()
-    profile = normalize({
+    profile = state.normalize_agent_profile({
         "agent_id": uuid.uuid4().hex[:16],
         "name": name,
         "model": str(body.get("model") or "").strip(),
@@ -70,24 +61,24 @@ async def create_agent_profile(request: Request):
         "updated_at": now,
     })
     assert profile is not None
-    profiles = load()
+    profiles = state.load_agent_profiles()
     profiles.append(profile)
-    save(profiles)
-    return {"ok": True, "profile": summary(profile)}
+    state.save_agent_profiles(profiles)
+    return {"ok": True, "profile": state.agent_profile_summary(profile)}
 
 
 @router.put("/{agent_id}")
 async def update_agent_profile(agent_id: str, request: Request):
-    load, save, _, normalize, summary = _helpers()
+    state = _state(request)
     body = await request.json()
-    profiles = load()
+    profiles = state.load_agent_profiles()
     for idx, current in enumerate(profiles):
         if current["agent_id"] != agent_id:
             continue
         name = str(body.get("name") or current["name"]).strip()
         if not name:
             return JSONResponse({"error": "name required"}, status_code=400)
-        updated = normalize({
+        updated = state.normalize_agent_profile({
             **current,
             "name": name,
             "model": str(body.get("model") or "").strip(),
@@ -101,17 +92,17 @@ async def update_agent_profile(agent_id: str, request: Request):
         })
         assert updated is not None
         profiles[idx] = updated
-        save(profiles)
-        return {"ok": True, "profile": summary(updated)}
+        state.save_agent_profiles(profiles)
+        return {"ok": True, "profile": state.agent_profile_summary(updated)}
     return JSONResponse({"error": "agent profile not found"}, status_code=404)
 
 
 @router.delete("/{agent_id}")
 async def delete_agent_profile(agent_id: str):
-    load, save, _, _, _ = _helpers()
-    profiles = load()
+    state = _state()
+    profiles = state.load_agent_profiles()
     next_profiles = [p for p in profiles if p["agent_id"] != agent_id]
     if len(next_profiles) == len(profiles):
         return JSONResponse({"error": "agent profile not found"}, status_code=404)
-    save(next_profiles)
+    state.save_agent_profiles(next_profiles)
     return {"ok": True}

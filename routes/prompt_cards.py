@@ -11,13 +11,15 @@ from fastapi import APIRouter, Request
 
 logger = logging.getLogger(__name__)
 
+from host.app_state import get_mimosa_state
+
 router = APIRouter(prefix="/api", tags=["prompt-cards"])
 
 
 def _prompt_cards_file() -> str:
-    from server import CORTEX_DIR
+    import os
 
-    return os.path.join(CORTEX_DIR, "prompt_cards.json")
+    return os.path.join(str(get_mimosa_state().cortex_dir), "prompt_cards.json")
 
 
 def load_prompt_cards() -> list:

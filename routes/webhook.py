@@ -15,28 +15,22 @@ from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 
+from cortex.streaming.runner import StreamingAgentRunner
+from host.app_state import get_mimosa_state
+
 router = APIRouter(prefix="/v1/webhook", tags=["webhook"])
 
 
 def _get_globals():
-    """Lazy import server globals to avoid circular imports."""
-    from server import (
-        WEBHOOK_HISTORY_FILE,
-        _webhook_history_lock,
-        _webhook_semaphore,
-        _notification_manager,
-        MODEL_OPTIONS,
-        StreamingAgentRunner,
-        _resolve_runner_model,
-    )
+    state = get_mimosa_state()
     return (
-        WEBHOOK_HISTORY_FILE,
-        _webhook_history_lock,
-        _webhook_semaphore,
-        _notification_manager,
-        MODEL_OPTIONS,
+        state.webhook_history_file,
+        state.webhook_history_lock,
+        state.webhook_semaphore,
+        state.notification_manager,
+        state.model_options,
         StreamingAgentRunner,
-        _resolve_runner_model,
+        state.resolve_runner_model,
     )
 
 
@@ -239,14 +233,13 @@ async def webhook_trigger(request: Request):
         logger.warning("Failed to save webhook history: %s", e)
 
     # Fire-and-forget agent execution
-    from server import build_runner_deps
-
+    state = get_mimosa_state()
     runner = StreamingAgentRunner(
         model=model,
         cascade_id=cascade_id,
         system_prompt_append="You are processing an external webhook event.",
         agent_id=agent_id,
-        deps=build_runner_deps(),
+        deps=state.build_runner_deps(),
     )
     if bound_profile:
         runner._cached_profile = bound_profile
@@ -300,11 +293,11 @@ async def webhook_trigger(request: Request):
 @router.get("/history")
 async def webhook_history(limit: int = 20):
     """Get recent webhook event history."""
-    from server import WEBHOOK_HISTORY_FILE
-    if not WEBHOOK_HISTORY_FILE.exists():
+    history_file = get_mimosa_state().webhook_history_file
+    if not history_file.exists():
         return {"events": []}
     try:
-        data = json.loads(WEBHOOK_HISTORY_FILE.read_text("utf-8"))
+        data = json.loads(history_file.read_text("utf-8"))
         events = data if isinstance(data, list) else []
         return {"events": list(reversed(events[-limit:]))}
     except (OSError, json.JSONDecodeError) as e:

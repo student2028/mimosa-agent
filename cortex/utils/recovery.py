@@ -46,7 +46,13 @@ class AutoRecoveryManager:
         """
         try:
             from cortex.state.trajectory import TerminationReason
-            from server import _resolve_model_selection, DEFAULT_API_KEY, DEFAULT_API_BASE, _notification_manager
+            from host.app_state import get_mimosa_state
+
+            host = get_mimosa_state()
+            _resolve_model_selection = host.resolve_model_selection
+            DEFAULT_API_KEY = host.default_api_key
+            DEFAULT_API_BASE = host.default_api_base
+            _notification_manager = host.notification_manager
             
             # Create a dynamic subclass so we inherit all robust parsing/Markdown logic
             class BackgroundAgentRunner(BackgroundAgentRunnerMixin, base_runner_cls):

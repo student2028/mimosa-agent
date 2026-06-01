@@ -8,18 +8,17 @@ from fastapi.responses import JSONResponse, FileResponse
 
 logger = logging.getLogger(__name__)
 
+from host.app_state import get_mimosa_state
+
 router = APIRouter(prefix="/v1/app", tags=["app"])
 
 
 def _get_cortex_dir():
-    from server import CORTEX_DIR
-    return CORTEX_DIR
+    return get_mimosa_state().cortex_dir
 
 
 def _get_project_root() -> Path:
-    """Repository root (same as server.py directory), not process cwd."""
-    from server import BASE_DIR
-    return BASE_DIR
+    return get_mimosa_state().base_dir
 
 
 def _parse_pubspec_version(project_root: Path) -> tuple[str, int] | None:

@@ -7,7 +7,9 @@ Mimosa is organized as a product shell around a reusable single-agent runtime.
 ```text
 .
 ├── cortex/        # Reusable agent runtime and extension points
-├── routes/        # FastAPI route modules around Cortex services
+├── server.py      # FastAPI entry (wires host state + routes)
+├── host/          # MimosaState bootstrap, request URL helpers
+├── routes/        # FastAPI route modules (use host.app_state / routes.deps)
 ├── webui/         # Browser UI served by the backend
 ├── app/           # Flutter client
 ├── desktop/       # Tauri desktop shell
@@ -16,7 +18,6 @@ Mimosa is organized as a product shell around a reusable single-agent runtime.
 ├── eval/          # Evaluation harness
 ├── tests/         # Python test suite
 ├── main.py        # CLI entry point
-├── server.py      # FastAPI application entry point
 └── start.sh       # Local runtime launcher
 ```
 
@@ -30,15 +31,14 @@ cortex/
 │   ├── run_loop.py
 │   ├── checkpoint.py
 │   ├── prompt_builder.py
-│   ├── token_budget.py
 │   ├── llm_invoke.py
 │   ├── tool_runner.py
 │   ├── registration.py
 │   └── errors.py
-├── streaming/     # SSE StreamingAgentRunner
+├── streaming/     # SSE StreamingAgentRunner + RunnerDeps
 ├── state/         # session, trajectory, db
-├── llm/           # client, messages, context window management
-├── memory/        # retrieval, compaction, vector store
+├── llm/           # client, messages, context window
+├── memory/        # manager, entry, tool_compaction, retrieval, vector store
 ├── tools/         # tool registry and handlers
 ├── prompt/        # system prompt, modes, workspace context
 ├── extensions/    # MCP, skills, hooks, providers, agent profiles
@@ -49,11 +49,16 @@ cortex/
 
 ## Routes layout
 
-`server.py` wires middleware, lifespan, static assets, and `include_router` calls. Handlers live in focused modules:
+`server.py` bootstraps `host.app_state.MimosaState`, attaches it to `app.state.mimosa`, and registers routers. Handlers use `routes.deps.mimosa(request)` or `host.app_state.get_mimosa_state()` — not lazy `import server` inside handlers.
 
 ```text
+host/
+├── app_state.py    # MimosaState, paths, providers, profiles, RunnerDeps factory
+└── request_url.py  # public base URL inference
+
 routes/
-├── chat.py           # streaming chat (SSE)
+├── deps.py         # FastAPI Depends helper
+├── chat.py         # streaming chat (SSE)
 ├── health.py         # GET /health
 ├── files.py          # /v1/fs, proxy-image, browse-dir, create-dir
 ├── models_api.py     # /v1/models, providers/reload, /v1/tools
@@ -106,6 +111,6 @@ Cortex is intentionally small in concept even when individual modules are still 
 
 ## Recommended next refactors
 
-1. Split `cortex/memory/manager.py` into storage, retrieval, and extraction services.
-2. Further slim `server.py` (agent profile helpers, runner deps factory).
-3. Consider extracting shared route utilities (path validation, JSON file helpers).
+1. Split `cortex/memory/manager.py` storage/retrieval/extraction (entry + tool_compaction done).
+2. Extract `cortex/core/turn_lifecycle.py` from `engine.execute` cleanup blocks.
+3. Add optional deprecated import shims (`cortex.engine` → `cortex.core.engine`).
