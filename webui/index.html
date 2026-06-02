@@ -62,10 +62,6 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"></circle><path d="M17 11V7"></path><path d="M19 9h-4"></path><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path></svg>
               <span>Manage Agents</span>
             </button>
-            <button id="new-gchat-button" class="nav-item" type="button">
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span>New Group Chat</span>
-            </button>
             <button class="nav-item" type="button" id="nav-scheduled">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
               <span>Scheduled</span>
@@ -84,9 +80,6 @@
         <div class="sidebar-chats">
           <div id="chat-history-list" class="chat-history-list">
             <div class="chat-history-empty">No conversations yet</div>
-          </div>
-          <div id="task-list" class="chat-history-list" style="display: none;">
-            <div class="chat-history-empty">No tasks yet</div>
           </div>
         </div>
 
@@ -652,6 +645,17 @@
                 </div>
               </div>
               <div class="schedule-form-group">
+                <label class="kv-label" for="agent-tool-set-select">Tool capability bundle</label>
+                <select id="agent-tool-set-select">
+                  <option value="">Default (full)</option>
+                  <option value="full">Full</option>
+                  <option value="only_command">Commands only</option>
+                  <option value="command_and_edits">Commands + edits</option>
+                  <option value="no_search">No search</option>
+                </select>
+                <div class="status-hint">Registers which tool bundles this agent uses at runtime. Per-tool checkboxes below can further restrict access.</div>
+              </div>
+              <div class="schedule-form-group">
                 <label class="kv-label" for="agent-tags-input">Tags</label>
                 <input type="text" id="agent-tags-input" placeholder="e.g. review, backend, planning" />
               </div>
@@ -709,105 +713,6 @@
           <div></div>
           <div class="modal-footer-right">
             <button id="cancel-manage-agents-modal" class="secondary-button">Close</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Task Detail View (full-page overlay like arena-view) -->
-    <div id="task-view" class="task-view hidden">
-      <header class="task-view-header">
-        <div class="task-view-header-left">
-          <button id="task-back-button" class="icon-button" type="button" title="Back">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-          </button>
-          <div class="task-view-title-group">
-            <div class="task-view-title-row">
-              <h2 id="task-view-title">Task</h2>
-              <span id="task-view-status" class="task-view-status">queued</span>
-            </div>
-            <div id="task-view-goal" class="task-view-goal"></div>
-          </div>
-        </div>
-        <div class="task-view-header-right">
-          <button id="task-open-arena-button" class="secondary-button small" type="button" style="display:none">Open Arena</button>
-        </div>
-      </header>
-
-      <section id="task-view-body" class="task-view-body">
-        <div class="task-section">
-          <h3>Work Items</h3>
-          <div id="task-work-items" class="task-work-items"></div>
-        </div>
-        <div class="task-section">
-          <h3>Artifacts</h3>
-          <div id="task-artifacts" class="task-artifacts"></div>
-        </div>
-        <div class="task-section">
-          <h3>Events</h3>
-          <div id="task-events" class="task-events"></div>
-        </div>
-      </section>
-    </div>
-
-    <!-- Create Task Modal -->
-    <div id="create-task-modal" class="modal-overlay hidden">
-      <div class="modal-dialog task-create-modal">
-        <div class="modal-header">
-          <div class="task-create-modal-heading">
-            <h2>新建任务</h2>
-            <p class="task-modal-subtitle">先写目标、再选成员。若要自己拆步骤，点下面一条「高级 · 手动添加工作步骤」展开即可。</p>
-          </div>
-          <button id="close-task-modal" class="icon-button" type="button" aria-label="关闭">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
-          </button>
-        </div>
-        <div class="modal-body task-create-body">
-          <div class="task-create-section">
-            <label class="kv-label" for="task-title-input">名称</label>
-            <input type="text" id="task-title-input" class="task-create-input" placeholder="列表中显示的名称，如：认证模块改造" autocomplete="off" />
-          </div>
-          <div class="task-create-section">
-            <label class="kv-label" for="task-goal-input">目标</label>
-            <textarea id="task-goal-input" class="task-create-textarea" rows="4" placeholder="要交付什么、约束与验收标准… 写具体一些，便于 Agent 拆解与执行。"></textarea>
-          </div>
-
-          <div class="task-advanced-wrap">
-            <button type="button" id="task-advanced-toggle" class="task-advanced-toggle" aria-expanded="false" aria-controls="task-advanced-panel">
-              <span class="task-adv-chevron" aria-hidden="true">▸</span>
-              <span class="task-advanced-toggle-title">高级 · 手动添加工作步骤</span>
-              <span class="task-advanced-toggle-hint">点击展开</span>
-            </button>
-            <div id="task-advanced-panel" class="task-advanced-panel" hidden>
-              <div class="task-advanced-inner">
-                <p class="task-field-hint task-advanced-explainer">一般不必填写。若你已有明确里程碑，可在此预置；之后仍可在任务详情里增删改。</p>
-                <div id="task-work-item-inputs" class="task-work-item-inputs"></div>
-                <button id="task-add-work-item" type="button" class="secondary-button small task-add-step-btn">+ 添加一步</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="task-create-section">
-            <label class="kv-label">协作成员</label>
-            <p class="task-field-hint">将加入关联房间；至少选一名 Agent 才有讨论对象。</p>
-            <div id="task-agent-chips" class="arena-selected-agent-chips task-agent-chips"></div>
-            <input type="text" id="task-agent-search" class="task-create-input task-agent-search" placeholder="搜索 Agent…" autocomplete="off" />
-            <div id="task-agent-list" class="arena-agent-selection-list task-agent-list-panel"></div>
-          </div>
-
-          <div class="task-create-section task-create-toggle-row">
-            <label class="task-linked-arena-toggle">
-              <input type="checkbox" id="task-create-arena-checkbox" checked />
-              <span class="task-toggle-title">同时创建协作房间</span>
-            </label>
-            <p class="task-field-hint task-toggle-hint">关闭则只保存任务，可稍后再关联房间与成员。</p>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <div></div>
-          <div class="modal-footer-right">
-            <button id="cancel-task-modal" class="secondary-button" type="button">取消</button>
-            <button id="save-task-modal" class="primary-button" type="button">创建</button>
           </div>
         </div>
       </div>

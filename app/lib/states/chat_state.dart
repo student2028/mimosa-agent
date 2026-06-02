@@ -15,7 +15,6 @@ class ChatState extends ChangeNotifier with WidgetsBindingObserver {
   final bool _idlePollingEnabled;
 
   List<ChatSession> chatHistory = [];
-  List<dynamic> feishuChats = [];
   String? currentChatId;
   String selectedModel = '';
   List<dynamic> availableModels = [];

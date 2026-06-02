@@ -13,6 +13,12 @@ def register_default_tools(registry: ToolRegistry) -> None:
     _register_default_tools(registry)
 
 
+def register_configured_tools(registry: ToolRegistry, config: object) -> None:
+    from cortex.tools.defaults import register_configured_tools as _register_configured_tools
+
+    _register_configured_tools(registry, config)
+
+
 def register_mcp_tools(
     registry: ToolRegistry,
     mcp_manager: "MCPManager | None",

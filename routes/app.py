@@ -77,72 +77,102 @@ def _parse_release_apk_metadata(project_root: Path) -> tuple[str, int] | None:
     return None
 
 
+def _configured_build_number(
+    project_root: Path,
+    version_file_data: dict | None,
+) -> int | None:
+    """Highest build declared in pubspec and/or app_version.json (may exceed built APK)."""
+    candidates: list[int] = []
+    pub = _parse_pubspec_version(project_root)
+    if pub is not None:
+        candidates.append(pub[1])
+    if version_file_data is not None:
+        raw = version_file_data.get("build_number")
+        try:
+            if raw is not None:
+                candidates.append(int(raw))
+        except (TypeError, ValueError):
+            pass
+    return max(candidates) if candidates else None
+
+
 @router.get("/check_update")
 async def check_update():
     """Check for the latest available App version over the local API.
 
-    When a release APK exists under app/build/..., we report versionCode from
-    Gradle's output-metadata.json so the advertised build matches the file
-    served by /download. Otherwise bumping pubspec without rebuilding the APK
-    would make clients loop on "update available" forever.
+    ``build_number`` is the versionCode of the APK served by /download (when present).
+    ``configured_build_number`` is the max of pubspec + app_version.json so clients
+    can tell when the server repo was bumped but ``flutter build apk`` was not run.
 
     Changelog is read from .cortex/app_version.json when present (updated by
-    ./scripts/deploy_app.sh). If no APK artifact exists, fall back to pubspec.yaml then
-    app_version.json.
+    ./scripts/deploy_app.sh).
     """
     project_root = _get_project_root()
     cortex_dir = _get_cortex_dir()
     version_file = cortex_dir / "app_version.json"
 
     changelog = "No changelog provided."
+    version_file_data: dict | None = None
     if version_file.exists():
         try:
-            data = json.loads(version_file.read_text("utf-8"))
-            changelog = data.get("changelog", changelog)
+            version_file_data = json.loads(version_file.read_text("utf-8"))
+            changelog = version_file_data.get("changelog", changelog)
         except Exception as e:
             logger.error("Failed to read app_version.json: %s", e)
 
     pub = _parse_pubspec_version(project_root)
     apk_meta = _parse_release_apk_metadata(project_root)
+    apk_available = _resolve_release_apk(project_root) is not None
+    configured = _configured_build_number(project_root, version_file_data)
 
     if apk_meta is not None:
-        version_str, build_num = apk_meta
-        if pub is not None and pub[1] > build_num:
+        version_str, apk_build = apk_meta
+        if pub is not None and pub[1] > apk_build:
             logger.warning(
                 "pubspec build %s is newer than built APK (%s). "
                 "Run `flutter build apk --release` or ./scripts/deploy_app.sh so OTA matches.",
                 pub[1],
-                build_num,
+                apk_build,
             )
+        configured_build = configured if configured is not None else apk_build
         return {
             "version": version_str,
-            "build_number": build_num,
+            "build_number": apk_build,
+            "configured_build_number": max(configured_build, apk_build),
+            "apk_available": apk_available,
             "changelog": changelog,
         }
 
     if pub:
         version_str, build_num = pub
+        configured_build = configured if configured is not None else build_num
         return {
             "version": version_str,
             "build_number": build_num,
+            "configured_build_number": configured_build,
+            "apk_available": apk_available,
             "changelog": changelog,
         }
 
-    if version_file.exists():
+    if version_file_data is not None:
         try:
-            data = json.loads(version_file.read_text("utf-8"))
+            build_num = int(version_file_data.get("build_number", 1))
             return {
-                "version": data.get("version", "1.0.0"),
-                "build_number": data.get("build_number", 1),
-                "changelog": data.get("changelog", changelog),
+                "version": version_file_data.get("version", "1.0.0"),
+                "build_number": build_num,
+                "configured_build_number": build_num,
+                "apk_available": apk_available,
+                "changelog": version_file_data.get("changelog", changelog),
             }
-        except Exception as e:
-            logger.error("Failed to read app_version.json: %s", e)
+        except (TypeError, ValueError) as e:
+            logger.error("Invalid build_number in app_version.json: %s", e)
             return JSONResponse({"error": "Failed to check update"}, status_code=500)
 
     return {
         "version": "1.0.0",
         "build_number": 1,
+        "configured_build_number": 1,
+        "apk_available": apk_available,
         "changelog": "Initial Release.",
     }
 

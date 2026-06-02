@@ -62,6 +62,7 @@ class AgentState extends ChangeNotifier {
     String rolePrompt = '',
     List<String> allowedTools = const [],
     List<String> skills = const [],
+    String toolSet = '',
   }) async {
     final result = await _api.createAgentProfile(
       name: name,
@@ -71,6 +72,7 @@ class AgentState extends ChangeNotifier {
       rolePrompt: rolePrompt,
       allowedTools: allowedTools,
       skills: skills,
+      toolSet: toolSet,
     );
     if (result != null) {
       await loadProfiles();
@@ -88,6 +90,7 @@ class AgentState extends ChangeNotifier {
     String rolePrompt = '',
     List<String> allowedTools = const [],
     List<String> skills = const [],
+    String toolSet = '',
   }) async {
     final result = await _api.updateAgentProfile(
       agentId,
@@ -98,6 +101,7 @@ class AgentState extends ChangeNotifier {
       rolePrompt: rolePrompt,
       allowedTools: allowedTools,
       skills: skills,
+      toolSet: toolSet,
     );
     if (result != null) {
       await loadProfiles();

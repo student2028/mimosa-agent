@@ -20,8 +20,17 @@ class _AgentProfileScreenState extends State<AgentProfileScreen> {
   final _promptController = TextEditingController();
 
   String _selectedModel = '';
+  String _selectedToolSet = '';
   String _selectedAvatar = '🤖';
   bool _saving = false;
+
+  static const _toolSetOptions = <Map<String, String>>[
+    {'value': '', 'label': '默认（完整工具集）'},
+    {'value': 'full', 'label': '完整工具集'},
+    {'value': 'only_command', 'label': '仅命令行'},
+    {'value': 'command_and_edits', 'label': '命令 + 编辑'},
+    {'value': 'no_search', 'label': '无搜索'},
+  ];
 
   // Tool permissions
   Set<String> _selectedTools = {};
@@ -74,6 +83,7 @@ class _AgentProfileScreenState extends State<AgentProfileScreen> {
       _tagsController.text = p.tags.join(', ');
       _promptController.text = p.rolePrompt;
       _selectedModel = p.model;
+      _selectedToolSet = p.toolSet;
       _selectedAvatar = p.avatar.isNotEmpty ? p.avatar : '🤖';
       _selectedTools = Set.from(p.allowedTools);
       _allToolsMode = p.allowedTools.isEmpty;
@@ -119,6 +129,7 @@ class _AgentProfileScreenState extends State<AgentProfileScreen> {
         rolePrompt: _promptController.text,
         allowedTools: allowedTools,
         skills: _selectedSkills.toList(),
+        toolSet: _selectedToolSet,
       );
     } else {
       ok = await agentState.createProfile(
@@ -129,6 +140,7 @@ class _AgentProfileScreenState extends State<AgentProfileScreen> {
         rolePrompt: _promptController.text,
         allowedTools: allowedTools,
         skills: _selectedSkills.toList(),
+        toolSet: _selectedToolSet,
       );
     }
 
@@ -222,6 +234,13 @@ class _AgentProfileScreenState extends State<AgentProfileScreen> {
                   label: '模型',
                   subtitle: '选择此 Agent 使用的模型',
                   child: _buildModelDropdown(colorScheme),
+                ),
+                const SizedBox(height: 10),
+                _buildTile(
+                  colorScheme,
+                  label: '工具能力包',
+                  subtitle: '控制注册到运行时的工具集合（可与下方细粒度权限叠加）',
+                  child: _buildToolSetDropdown(colorScheme),
                 ),
                 const SizedBox(height: 10),
                 _buildTile(
@@ -869,6 +888,36 @@ class _AgentProfileScreenState extends State<AgentProfileScreen> {
             ),
           );
         }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildToolSetDropdown(ColorScheme colorScheme) {
+    final hasValue = _toolSetOptions.any((o) => o['value'] == _selectedToolSet);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5F6F7),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: hasValue ? _selectedToolSet : '',
+          isExpanded: true,
+          style: TextStyle(color: colorScheme.onSurface, fontSize: 14),
+          dropdownColor: colorScheme.surface,
+          items: _toolSetOptions
+              .map(
+                (o) => DropdownMenuItem(
+                  value: o['value']!,
+                  child: Text(o['label']!),
+                ),
+              )
+              .toList(),
+          onChanged: (val) {
+            if (val != null) setState(() => _selectedToolSet = val);
+          },
+        ),
       ),
     );
   }

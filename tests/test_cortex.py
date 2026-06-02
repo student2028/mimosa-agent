@@ -239,6 +239,74 @@ class TestToolRegistry:
         assert "nonexistent" not in reg
 
 
+class TestToolBundles:
+    def test_core_bundle_excludes_code_execution_tools(self):
+        from cortex.tools.defaults import register_tool_bundle
+
+        reg = ToolRegistry()
+        register_tool_bundle(reg, "core")
+
+        assert reg.has_tool("finish")
+        assert reg.has_tool("ask_user_question")
+        assert reg.has_tool("memory_search")
+        assert reg.has_tool("schedule_cron")
+        assert not reg.has_tool("run_command")
+        assert not reg.has_tool("write_to_file")
+        assert not reg.has_tool("grep_search")
+
+    def test_code_basic_bundle_registers_foundational_coding_tools(self):
+        from cortex.tools.defaults import register_tool_bundle
+
+        reg = ToolRegistry()
+        register_tool_bundle(reg, "code-basic")
+
+        assert reg.has_tool("run_command")
+        assert reg.has_tool("command_status")
+        assert reg.has_tool("read_terminal")
+        assert reg.has_tool("view_file")
+        assert reg.has_tool("write_to_file")
+        assert reg.has_tool("grep_search")
+        assert reg.has_tool("compile")
+        assert not reg.has_tool("notify_user")
+
+    def test_full_bundle_matches_default_tools(self):
+        from cortex.tools.defaults import register_default_tools, register_tool_bundle
+
+        default_reg = ToolRegistry()
+        register_default_tools(default_reg)
+        full_reg = ToolRegistry()
+        register_tool_bundle(full_reg, "full")
+
+        assert set(default_reg._converters) == set(full_reg._converters)
+
+    def test_register_configured_tools_respects_only_command_tool_set(self):
+        from cortex.config.settings import AgentToolSet, CascadeConfig
+        from cortex.tools.defaults import register_configured_tools
+
+        cfg = CascadeConfig(tool_set=AgentToolSet.ONLY_COMMAND)
+        reg = ToolRegistry()
+        register_configured_tools(reg, cfg)
+
+        assert reg.has_tool("finish")
+        assert reg.has_tool("run_command")
+        assert reg.has_tool("command_status")
+        assert reg.has_tool("read_terminal")
+        assert not reg.has_tool("write_to_file")
+        assert not reg.has_tool("grep_search")
+        assert not reg.has_tool("notify_user")
+
+    def test_register_configured_tools_full_matches_default(self):
+        from cortex.config.settings import CascadeConfig
+        from cortex.tools.defaults import register_configured_tools, register_default_tools
+
+        default_reg = ToolRegistry()
+        register_default_tools(default_reg)
+        configured_reg = ToolRegistry()
+        register_configured_tools(configured_reg, CascadeConfig())
+
+        assert set(default_reg._converters) == set(configured_reg._converters)
+
+
 # ── Feature 2: File Tools ──
 
 from cortex.tools.fs import (

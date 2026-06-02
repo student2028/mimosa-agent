@@ -205,7 +205,6 @@ class TestProtectedPaths:
         "/v1/rules",
         "/v1/agent-profiles",
         "/v1/schedules",
-        "/v1/arenas",
         "/v1/cascade/list",
         "/v1/notify/history",
         "/v1/webhook/history",

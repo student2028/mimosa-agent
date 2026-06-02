@@ -7,6 +7,7 @@ class AgentProfile {
   String rolePrompt;
   List<String> allowedTools;
   List<String> skills;
+  String toolSet;
 
   AgentProfile({
     required this.agentId,
@@ -17,6 +18,7 @@ class AgentProfile {
     this.rolePrompt = '',
     List<String>? allowedTools,
     List<String>? skills,
+    this.toolSet = '',
   }) : tags = tags ?? [],
        allowedTools = allowedTools ?? [],
        skills = skills ?? [];
@@ -30,6 +32,7 @@ class AgentProfile {
     'role_prompt': rolePrompt,
     'allowed_tools': allowedTools,
     'skills': skills,
+    if (toolSet.isNotEmpty) 'tool_set': toolSet,
   };
 
   factory AgentProfile.fromJson(Map<String, dynamic> json) {
@@ -52,6 +55,7 @@ class AgentProfile {
               ?.map((e) => e as String)
               .toList() ??
           [],
+      toolSet: json['tool_set'] as String? ?? '',
     );
   }
 }

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../states/settings_state.dart';
 import '../services/update_service.dart';
 import '../widgets/wechat_login_sheet.dart';
@@ -23,6 +25,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   late final TabController _tabController;
   bool _isSavingEnv = false;
   bool _isReloadingEnv = false;
+  String _appVersionLabel = '';
 
   @override
   void initState() {
@@ -33,6 +36,31 @@ class _SettingsScreenState extends State<SettingsScreen>
       });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<SettingsState>().reload();
+      _loadAppVersionLabel();
+    });
+  }
+
+  Future<void> _checkForUpdatesFromForm() async {
+    final url = _backendController.text.trim();
+    final token = _tokenController.text.trim();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('mimosa:backend-url', url);
+    await prefs.setString('mimosa:auth-token', token);
+    if (!mounted) return;
+    await UpdateService().checkForUpdates(
+      context,
+      silent: false,
+      backendUrl: url,
+      authToken: token,
+    );
+  }
+
+  Future<void> _loadAppVersionLabel() async {
+    final info = await PackageInfo.fromPlatform();
+    if (!mounted) return;
+    setState(() {
+      _appVersionLabel =
+          '${info.version}+${info.buildNumber}';
     });
   }
 
@@ -174,14 +202,14 @@ class _SettingsScreenState extends State<SettingsScreen>
         const SizedBox(height: 8),
         _SettingsTile(
           label: '检查更新',
-          subtitle: '获取最新版本 OTA 更新',
+          subtitle: _appVersionLabel.isEmpty
+              ? '从当前后端地址拉取 OTA（需认证令牌）'
+              : '当前安装：$_appVersionLabel · 从后端拉取 APK',
           child: SizedBox(
             width: double.infinity,
             height: 48,
             child: OutlinedButton.icon(
-              onPressed: () {
-                UpdateService().checkForUpdates(context, silent: false);
-              },
+              onPressed: _checkForUpdatesFromForm,
               icon: const Icon(Icons.refresh_rounded, size: 20),
               label: const Text('立即检查更新'),
             ),

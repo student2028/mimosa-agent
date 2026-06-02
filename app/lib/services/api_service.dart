@@ -151,19 +151,6 @@ class ApiService {
     return (stream, client);
   }
 
-  Future<Map<String, dynamic>> fetchFeishuChats() async {
-    try {
-      final baseUrl = await _getBaseUrl();
-      final response = await _get('$baseUrl/api/feishu-chats');
-      if (response.statusCode == 200) {
-        return {'ok': true, 'data': jsonDecode(response.body)};
-      }
-    } catch (e) {
-      // Ignored intentionally for MVP
-    }
-    return {'ok': false, 'data': []};
-  }
-
   /// POST rules to /v1/config so the server-side agent picks them up.
   Future<bool> saveConfig(String rules) async {
     try {
@@ -470,20 +457,25 @@ class ApiService {
     String rolePrompt = '',
     List<String> allowedTools = const [],
     List<String> skills = const [],
+    String toolSet = '',
   }) async {
     try {
       final baseUrl = await _getBaseUrl();
+      final body = <String, dynamic>{
+        'name': name,
+        'model': model,
+        'avatar': avatar,
+        'tags': tags,
+        'role_prompt': rolePrompt,
+        'allowed_tools': allowedTools,
+        'skills': skills,
+      };
+      if (toolSet.isNotEmpty) {
+        body['tool_set'] = toolSet;
+      }
       final response = await _post(
         '$baseUrl/v1/agent-profiles',
-        body: {
-          'name': name,
-          'model': model,
-          'avatar': avatar,
-          'tags': tags,
-          'role_prompt': rolePrompt,
-          'allowed_tools': allowedTools,
-          'skills': skills,
-        },
+        body: body,
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -504,20 +496,23 @@ class ApiService {
     String rolePrompt = '',
     List<String> allowedTools = const [],
     List<String> skills = const [],
+    String toolSet = '',
   }) async {
     try {
       final baseUrl = await _getBaseUrl();
+      final body = <String, dynamic>{
+        'name': name,
+        'model': model,
+        'avatar': avatar,
+        'tags': tags,
+        'role_prompt': rolePrompt,
+        'allowed_tools': allowedTools,
+        'skills': skills,
+        'tool_set': toolSet,
+      };
       final response = await _put(
         '$baseUrl/v1/agent-profiles/${Uri.encodeComponent(agentId)}',
-        body: {
-          'name': name,
-          'model': model,
-          'avatar': avatar,
-          'tags': tags,
-          'role_prompt': rolePrompt,
-          'allowed_tools': allowedTools,
-          'skills': skills,
-        },
+        body: body,
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -575,24 +570,127 @@ class ApiService {
     return [];
   }
 
-  // ─── App Updates ───
+  // ─── Schedules (/v1/schedules) ───
 
-  /// GET /v1/app/check_update
-  Future<Map<String, dynamic>?> checkAppUpdate() async {
+  Future<List<Map<String, dynamic>>> fetchSchedules() async {
     try {
       final baseUrl = await _getBaseUrl();
-      final response = await _get('$baseUrl/v1/app/check_update');
+      final response = await _get('$baseUrl/v1/schedules');
       if (response.statusCode == 200) {
-        return jsonDecode(response.body) as Map<String, dynamic>;
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final raw = data['schedules'] as List<dynamic>? ?? [];
+        return raw.whereType<Map<String, dynamic>>().toList();
       }
     } catch (e) {
-      debugPrint('checkAppUpdate error: $e');
+      debugPrint('fetchSchedules error: $e');
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> createSchedule(Map<String, dynamic> body) async {
+    try {
+      final baseUrl = await _getBaseUrl();
+      final response = await _post('$baseUrl/v1/schedules', body: body);
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        return data['schedule'] as Map<String, dynamic>?;
+      }
+    } catch (e) {
+      debugPrint('createSchedule error: $e');
     }
     return null;
   }
 
-  Future<String> getAppDownloadUrl() async {
-    final baseUrl = await _getBaseUrl();
+  Future<Map<String, dynamic>?> updateSchedule(
+    String scheduleId,
+    Map<String, dynamic> body,
+  ) async {
+    try {
+      final baseUrl = await _getBaseUrl();
+      final response = await _put(
+        '$baseUrl/v1/schedules/${Uri.encodeComponent(scheduleId)}',
+        body: body,
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        return data['schedule'] as Map<String, dynamic>?;
+      }
+    } catch (e) {
+      debugPrint('updateSchedule error: $e');
+    }
+    return null;
+  }
+
+  Future<bool> deleteSchedule(String scheduleId) async {
+    try {
+      final baseUrl = await _getBaseUrl();
+      final response = await _delete(
+        '$baseUrl/v1/schedules/${Uri.encodeComponent(scheduleId)}',
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint('deleteSchedule error: $e');
+    }
+    return false;
+  }
+
+  Future<bool> runScheduleNow(String scheduleId) async {
+    try {
+      final baseUrl = await _getBaseUrl();
+      final response = await _post(
+        '$baseUrl/v1/schedules/${Uri.encodeComponent(scheduleId)}/run',
+        body: {},
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      debugPrint('runScheduleNow error: $e');
+    }
+    return false;
+  }
+
+  // ─── App Updates ───
+
+  /// GET /v1/app/check_update — requires Bearer token (same as other /v1 APIs).
+  /// Returns `(data, errorMessage)`; only one of the two is non-null on failure paths.
+  /// Optional [backendUrl] / [authToken] use settings form values before persisting.
+  Future<({Map<String, dynamic>? data, String? error})> checkAppUpdate({
+    String? backendUrl,
+    String? authToken,
+  }) async {
+    try {
+      final token = (authToken ?? await _getAuthToken()).trim();
+      if (token.isEmpty) {
+        return (
+          data: null,
+          error: '未配置认证令牌，请在设置中粘贴 .cortex/auth_token',
+        );
+      }
+      final baseUrl = (backendUrl ?? await _getBaseUrl()).trim();
+      if (baseUrl.isEmpty) {
+        return (data: null, error: '未配置后端地址');
+      }
+      final response = await http.get(
+        Uri.parse('$baseUrl/v1/app/check_update'),
+        headers: await _headers({'Authorization': 'Bearer $token'}),
+      );
+      if (response.statusCode == 200) {
+        return (data: jsonDecode(response.body) as Map<String, dynamic>, error: null);
+      }
+      if (response.statusCode == 401) {
+        return (
+          data: null,
+          error: '认证失败：令牌与服务器不一致，请更新设置中的认证令牌',
+        );
+      }
+      return (data: null, error: '检查更新失败 (HTTP ${response.statusCode})');
+    } catch (e) {
+      debugPrint('checkAppUpdate error: $e');
+      return (data: null, error: '无法连接后端: $e');
+    }
+  }
+
+  Future<String> getAppDownloadUrl({String? backendUrl}) async {
+    final baseUrl = (backendUrl ?? await _getBaseUrl()).trim();
     return '$baseUrl/v1/app/download';
   }
 

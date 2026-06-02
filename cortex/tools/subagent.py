@@ -448,9 +448,9 @@ class TaskSubagentTool(Tool):
         parent_registry = parent_context.get("tool_registry")
         registry = parent_registry if parent_registry else ToolRegistry()
         if parent_registry is None:
-            from cortex.core.engine import register_default_tools
+            from cortex.core.registration import register_configured_tools
 
-            register_default_tools(registry)
+            register_configured_tools(registry, config)
         memory_manager = parent_context.get("memory_manager")
         if config.memory_enabled and memory_manager is None:
             from cortex.memory.runtime import build_memory_manager

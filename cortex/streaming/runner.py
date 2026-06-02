@@ -9,7 +9,7 @@ from typing import Any, Callable
 from pathlib import Path
 
 from cortex.core.engine import CascadeExecutor
-from cortex.core.registration import register_default_tools, register_mcp_tools
+from cortex.core.registration import register_configured_tools, register_mcp_tools
 from cortex.memory.runtime import build_memory_manager
 from cortex.tools.registry import ToolRegistry
 from cortex.state.trajectory import CortexTrajectoryStep, CortexTrajectory
@@ -264,6 +264,7 @@ class StreamingAgentRunner:
             if bound_profile:
                 profile_tools = bound_profile.get("allowed_tools") or []
                 profile_skills = bound_profile.get("skills") or []
+                profile_tool_set = bound_profile.get("tool_set")
                 role_prompt = str(bound_profile.get("role_prompt") or "").strip()
 
                 # Apply profile persona as a dedicated prompt layer so it works
@@ -276,6 +277,18 @@ class StreamingAgentRunner:
                     effective_allowed_tools = profile_tools
                 if profile_skills:
                     effective_skills = profile_skills
+                if profile_tool_set:
+                    from cortex.config.settings import AgentToolSet
+
+                    try:
+                        config.tool_set = AgentToolSet(profile_tool_set)
+                    except ValueError:
+                        logger.warning(
+                            "Session %s: profile '%s' has unknown tool_set=%r",
+                            session.cascade_id[:8],
+                            bound_profile.get("name", session.agent_id),
+                            profile_tool_set,
+                        )
                 logger.info(
                     "Session %s: profile '%s' → %d tools, %d skills, %s",
                     session.cascade_id[:8],
@@ -407,7 +420,7 @@ class StreamingAgentRunner:
         mem_manager = build_memory_manager(config)
 
         reg = ToolRegistry()
-        register_default_tools(reg)
+        register_configured_tools(reg, config)
         register_mcp_tools(reg, deps.mcp_manager)
         executor = CascadeExecutor(
             config=config,

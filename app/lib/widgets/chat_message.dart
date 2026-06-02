@@ -1,11 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
-import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:markdown/markdown.dart' as markdown_pkg;
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:just_audio/just_audio.dart';
@@ -36,6 +33,56 @@ Map<String, String> imageFetchHeadersForUrl(String imageUrl) {
     headers['Referer'] = 'https://www.xiaohongshu.com/';
   }
   return headers;
+}
+
+/// Hosts that need backend `/v1/proxy-image` (mirrors [routes/files.py] allowlist).
+bool imageNeedsBackendProxy(String imageUrl) {
+  final uri = Uri.tryParse(imageUrl);
+  if (uri == null || uri.host.isEmpty) return false;
+  final h = uri.host.toLowerCase();
+  const suffixes = [
+    '.baidu.com',
+    '.bdimg.com',
+    '.bdstatic.com',
+    '.xhscdn.com',
+    '.xhscdn.net',
+    '.xiaohongshu.com',
+    '.127.net',
+    '.qpic.cn',
+    '.gtimg.cn',
+  ];
+  for (final suffix in suffixes) {
+    if (h.endsWith(suffix) || h == suffix.substring(1)) return true;
+  }
+  return false;
+}
+
+String resolveMarkdownImageLoadUrl(
+  String imageUrl, {
+  String? imageProxyBaseUrl,
+}) {
+  final base = imageProxyBaseUrl?.trim();
+  if (base != null &&
+      base.isNotEmpty &&
+      imageNeedsBackendProxy(imageUrl)) {
+    return '$base/v1/proxy-image?url=${Uri.encodeComponent(imageUrl)}';
+  }
+  return imageUrl;
+}
+
+Map<String, String> resolveMarkdownImageHeaders(
+  String originalUrl,
+  String loadUrl, {
+  String? imageProxyToken,
+}) {
+  if (loadUrl.contains('/v1/proxy-image')) {
+    final tok = imageProxyToken?.trim();
+    if (tok != null && tok.isNotEmpty) {
+      return {'Authorization': 'Bearer $tok'};
+    }
+    return const {};
+  }
+  return imageFetchHeadersForUrl(originalUrl);
 }
 
 class ChatMessage extends StatelessWidget {
@@ -1011,16 +1058,14 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
   }
 }
 
-/// A highly robust Image widget that uses `http.get` explicitly to avoid
-/// the notorious Flutter `Image.network` bug where custom headers (like User-Agent/Referer)
-/// are dropped upon redirects. This ensures XHS/Baidu images load successfully.
-class RobustNetworkImage extends StatefulWidget {
+/// Loads markdown images. Hotlink-protected hosts (XHS, Baidu, etc.) go through
+/// backend `/v1/proxy-image` so the client never hits CDN redirects that drop Referer.
+class RobustNetworkImage extends StatelessWidget {
   final String imageUrl;
   final double? width;
   final double? height;
   final BoxFit fit;
   final String? alt;
-  /// Same backend as [ApiService] — used for `/v1/proxy-image` when direct fetch fails.
   final String? imageProxyBaseUrl;
   final String? imageProxyToken;
 
@@ -1036,288 +1081,120 @@ class RobustNetworkImage extends StatefulWidget {
   });
 
   @override
-  State<RobustNetworkImage> createState() => _RobustNetworkImageState();
+  Widget build(BuildContext context) {
+    final loadUrl = resolveMarkdownImageLoadUrl(
+      imageUrl,
+      imageProxyBaseUrl: imageProxyBaseUrl,
+    );
+    final headers = resolveMarkdownImageHeaders(
+      imageUrl,
+      loadUrl,
+      imageProxyToken: imageProxyToken,
+    );
+
+    return Image.network(
+      loadUrl,
+      fit: fit,
+      width: width,
+      height: height,
+      headers: headers,
+      errorBuilder: (context, error, stackTrace) {
+        return _MarkdownImageFallbackCard(
+          alt: alt,
+          imageUrl: imageUrl,
+        );
+      },
+      loadingBuilder: (context, child, loadingProgress) {
+        if (loadingProgress == null) return child;
+        return Container(
+          width: width ?? double.infinity,
+          height: height ?? 150,
+          alignment: Alignment.center,
+          child: const CircularProgressIndicator(strokeWidth: 2),
+        );
+      },
+    );
+  }
 }
 
-class _RobustNetworkImageState extends State<RobustNetworkImage> {
-  File? _imageFile;
-  bool _isLoading = false;
-  String? _error;
-  bool _useNativeNetwork = true;
+class _MarkdownImageFallbackCard extends StatelessWidget {
+  final String? alt;
+  final String imageUrl;
 
-  @override
-  void initState() {
-    super.initState();
-    // Default to Image.network fast path. No need to fetch manually yet.
-  }
-
-  Future<void> _fetchImageFallback() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
-    try {
-      final uri = Uri.parse(widget.imageUrl);
-
-      // Secondary path: Download to physical file
-      final tempDir = await getTemporaryDirectory();
-      final String fileName = '${uri.hashCode}.png';
-      final File tempFile = File('${tempDir.path}/$fileName');
-
-      if (!await tempFile.exists()) {
-        final headers = imageFetchHeadersForUrl(widget.imageUrl);
-        var response = await http
-            .get(uri, headers: headers)
-            .timeout(const Duration(seconds: 10));
-        final int primaryStatus = response.statusCode;
-
-        if (response.statusCode != 200) {
-          final base = widget.imageProxyBaseUrl?.trim();
-          final tok = widget.imageProxyToken?.trim();
-          if (base != null &&
-              base.isNotEmpty &&
-              tok != null &&
-              tok.isNotEmpty) {
-            final proxyUrl = Uri.parse('$base/v1/proxy-image').replace(
-              queryParameters: {'url': widget.imageUrl},
-            );
-            response = await http
-                .get(proxyUrl, headers: {'Authorization': 'Bearer $tok'})
-                .timeout(const Duration(seconds: 20));
-          }
-        }
-        final int backendStatus = response.statusCode;
-
-        if (response.statusCode == 200) {
-          await tempFile.writeAsBytes(response.bodyBytes);
-        } else {
-          final proxyUri = Uri.parse(
-            'https://wsrv.nl/?url=${Uri.encodeComponent(widget.imageUrl)}',
-          );
-          final proxyResponse = await http
-              .get(proxyUri)
-              .timeout(const Duration(seconds: 10));
-          if (proxyResponse.statusCode == 200) {
-            await tempFile.writeAsBytes(proxyResponse.bodyBytes);
-          } else {
-            throw Exception(
-              'Primary $primaryStatus, backend $backendStatus, wsrv ${proxyResponse.statusCode}',
-            );
-          }
-        }
-      }
-
-      if (mounted) {
-        setState(() {
-          _imageFile = tempFile;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'Fallback also failed: ${e.toString()}';
-          _isLoading = false;
-        });
-      }
-    }
-  }
+  const _MarkdownImageFallbackCard({
+    this.alt,
+    required this.imageUrl,
+  });
 
   @override
   Widget build(BuildContext context) {
-    if (_useNativeNetwork) {
-      return Image.network(
-        widget.imageUrl,
-        fit: widget.fit,
-        width: widget.width,
-        height: widget.height,
-        headers: imageFetchHeadersForUrl(widget.imageUrl),
-        errorBuilder: (context, error, stackTrace) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _useNativeNetwork) {
-              setState(() {
-                _useNativeNetwork = false;
-              });
-              _fetchImageFallback();
-            }
-          });
-          return Container(
-            width: widget.width ?? double.infinity,
-            height: widget.height ?? 150,
-            alignment: Alignment.center,
-            child: const CircularProgressIndicator(strokeWidth: 2),
-          );
-        },
-        loadingBuilder: (context, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return Container(
-            width: widget.width ?? double.infinity,
-            height: widget.height ?? 150,
-            alignment: Alignment.center,
-            child: const CircularProgressIndicator(strokeWidth: 2),
-          );
-        },
-      );
-    }
-
-    if (_isLoading) {
-      return Container(
-        width: widget.width ?? double.infinity,
-        height: widget.height ?? 150,
+    final colorScheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: () async {
+        final u = Uri.parse(imageUrl);
+        if (await canLaunchUrl(u)) {
+          await launchUrl(u, mode: LaunchMode.externalApplication);
+        }
+      },
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: const Color(0xFFF7F8FA),
           borderRadius: BorderRadius.circular(10),
-        ),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '二次强行下载中...',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.secondary,
-                  fontSize: 12,
-                ),
-              ),
-            ],
+          border: Border.all(
+            color: const Color(0xFFE8E9EB),
           ),
         ),
-      );
-    }
-
-    if (_error != null || _imageFile == null) {
-      // Fallback Card
-      final colorScheme = Theme.of(context).colorScheme;
-      return GestureDetector(
-        onTap: () async {
-          final u = Uri.parse(widget.imageUrl);
-          if (await canLaunchUrl(u)) {
-            await launchUrl(u, mode: LaunchMode.externalApplication);
-          }
-        },
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF7F8FA),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: const Color(0xFFE8E9EB),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.image_rounded,
+                color: colorScheme.primary,
+                size: 22,
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
+                  Text(
+                    alt?.isNotEmpty == true ? alt! : '图片',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
                     ),
-                    child: Icon(
-                      Icons.image_rounded,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '图片加载失败，点击在浏览器中查看',
+                    style: TextStyle(
                       color: colorScheme.primary,
-                      size: 22,
+                      fontSize: 12,
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.alt?.isNotEmpty == true ? widget.alt! : '图片',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colorScheme.onSurface,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '点击在浏览器中查看',
-                          style: TextStyle(
-                            color: colorScheme.primary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    Icons.open_in_new_rounded,
-                    size: 16,
-                    color: colorScheme.primary,
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                _error ?? '加载失败',
-                style: const TextStyle(color: Colors.redAccent, fontSize: 9),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
+            ),
+            Icon(
+              Icons.open_in_new_rounded,
+              size: 16,
+              color: colorScheme.primary,
+            ),
+          ],
         ),
-      );
-    }
-
-    return Image.file(
-      _imageFile!,
-      width: widget.width ?? double.infinity,
-      height: widget.height,
-      fit: widget.fit,
-      errorBuilder: (context, error, stackTrace) {
-        // If the local file we downloaded isn't a valid image (e.g., HTML block page), show fallback
-        final colorScheme = Theme.of(context).colorScheme;
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF7F8FA),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFE8E9EB)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.broken_image_rounded, color: colorScheme.error, size: 22),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      '下载的文件不是有效图片 (服务器可能拦截)',
-                      style: TextStyle(color: colorScheme.onSurface, fontSize: 13),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                error.toString(),
-                style: const TextStyle(color: Colors.redAccent, fontSize: 9),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        );
-      },
+      ),
     );
   }
 }

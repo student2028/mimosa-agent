@@ -67,12 +67,6 @@ class FakeApiService extends ApiService {
   ];
 
   @override
-  Future<Map<String, dynamic>> fetchFeishuChats() async => <String, dynamic>{
-    'ok': true,
-    'data': <dynamic>[],
-  };
-
-  @override
   Future<List<dynamic>> fetchTools() async => <dynamic>[];
 
   @override

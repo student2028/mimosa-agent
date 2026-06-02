@@ -198,6 +198,22 @@ class TestNormalizeAgentProfile:
         })
         assert result["skills"] == ["coding", "analysis"]
 
+    def test_tool_set_normalized(self):
+        from server import _normalize_agent_profile
+        result = _normalize_agent_profile({
+            "name": "Ops",
+            "tool_set": "COMMAND_AND_EDITS",
+        })
+        assert result["tool_set"] == "command_and_edits"
+
+    def test_invalid_tool_set_cleared(self):
+        from server import _normalize_agent_profile
+        result = _normalize_agent_profile({
+            "name": "Ops",
+            "tool_set": "bogus",
+        })
+        assert result["tool_set"] == ""
+
 
 class TestDebugRouteExposure:
     """Debug routes should be opt-in for public deployments."""

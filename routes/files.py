@@ -76,6 +76,7 @@ def _proxy_image_host_allowed(hostname: str) -> bool:
         ".bdimg.com",
         ".bdstatic.com",
         ".xhscdn.com",
+        ".xhscdn.net",
         ".xiaohongshu.com",
         ".127.net",
         ".qpic.cn",
@@ -134,6 +135,9 @@ async def proxy_remote_image(url: str):
         "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
         "Referer": referer,
     }
+    host = (parsed.hostname or "").lower()
+    if "xiaohongshu" in host or "xhscdn" in host or host.endswith(".127.net"):
+        headers["Origin"] = "https://www.xiaohongshu.com"
     timeout = httpx.Timeout(20.0, connect=10.0)
     try:
         async with httpx.AsyncClient(

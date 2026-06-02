@@ -7,6 +7,7 @@ import 'package:mimosa_app/widgets/composer_input.dart';
 import 'package:mimosa_app/states/agent_state.dart';
 import 'package:mimosa_app/states/chat_state.dart';
 import 'package:mimosa_app/states/settings_state.dart';
+import 'package:mimosa_app/states/schedule_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -23,7 +24,8 @@ void main() {
           ChangeNotifierProvider(create: (_) => ChatState()),
           ChangeNotifierProvider(create: (_) => SettingsState()),
           ChangeNotifierProvider(create: (_) => AgentState()),
-                  ],
+          ChangeNotifierProvider(create: (_) => ScheduleState()),
+        ],
         child: const MimosaApp(),
       ),
     );

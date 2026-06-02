@@ -155,6 +155,19 @@ class MimosaState:
 
     # ── Agent profiles ──
 
+    _VALID_TOOL_SETS = frozenset(
+        {"full", "only_command", "command_and_edits", "no_search", "unspecified"}
+    )
+
+    @classmethod
+    def normalize_tool_set(cls, raw: Any) -> str:
+        value = str(raw or "").strip().lower()
+        if not value or value == "unspecified":
+            return ""
+        if value in cls._VALID_TOOL_SETS:
+            return value
+        return ""
+
     @staticmethod
     def normalize_agent_profile(item: Any) -> dict[str, Any] | None:
         if not isinstance(item, dict):
@@ -185,6 +198,7 @@ class MimosaState:
             if isinstance(raw_skills, list)
             else []
         )
+        tool_set = MimosaState.normalize_tool_set(item.get("tool_set"))
         created_at = item.get("created_at")
         updated_at = item.get("updated_at")
         now = time.time()
@@ -195,6 +209,7 @@ class MimosaState:
             "role_prompt": role_prompt,
             "avatar": avatar,
             "tags": tags,
+            "tool_set": tool_set,
             "allowed_tools": allowed_tools,
             "skills": skills,
             "metadata": dict(metadata),
@@ -289,6 +304,7 @@ class MimosaState:
             "role_prompt": profile["role_prompt"],
             "avatar": profile.get("avatar", ""),
             "tags": list(profile.get("tags") or []),
+            "tool_set": profile.get("tool_set") or "",
             "allowed_tools": list(profile.get("allowed_tools") or []),
             "skills": list(profile.get("skills") or []),
             "metadata": dict(profile.get("metadata") or {}),

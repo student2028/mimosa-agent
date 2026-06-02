@@ -56,6 +56,7 @@ async def create_agent_profile(request: Request):
         "tags": body.get("tags") if isinstance(body.get("tags"), list) else [],
         "allowed_tools": body.get("allowed_tools") if isinstance(body.get("allowed_tools"), list) else [],
         "skills": body.get("skills") if isinstance(body.get("skills"), list) else [],
+        "tool_set": body.get("tool_set"),
         "metadata": body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
         "created_at": now,
         "updated_at": now,
@@ -87,6 +88,7 @@ async def update_agent_profile(agent_id: str, request: Request):
             "tags": body.get("tags") if isinstance(body.get("tags"), list) else current.get("tags", []),
             "allowed_tools": body.get("allowed_tools") if isinstance(body.get("allowed_tools"), list) else current.get("allowed_tools", []),
             "skills": body.get("skills") if isinstance(body.get("skills"), list) else current.get("skills", []),
+            "tool_set": body.get("tool_set") if "tool_set" in body else current.get("tool_set", ""),
             "metadata": body.get("metadata") if isinstance(body.get("metadata"), dict) else current.get("metadata", {}),
             "updated_at": time.time(),
         })

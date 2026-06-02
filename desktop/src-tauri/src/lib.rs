@@ -100,7 +100,6 @@ pub fn run() {
             let new_agent = MenuItem::with_id(app, "menu_new_agent", "New Agent", true, Some("CmdOrCtrl+Shift+N"))?;
             let sep1 = PredefinedMenuItem::separator(app)?;
             let manage_agents = MenuItem::with_id(app, "menu_manage_agents", "Manage Agents", true, None::<&str>)?;
-            let group_chat = MenuItem::with_id(app, "menu_group_chat", "New Group Chat", true, None::<&str>)?;
             let settings = MenuItem::with_id(app, "menu_settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
             let sep2 = PredefinedMenuItem::separator(app)?;
             let restart_backend = MenuItem::with_id(app, "menu_restart_backend", "Restart Backend", true, None::<&str>)?;
@@ -109,7 +108,7 @@ pub fn run() {
 
             let file_menu = Submenu::with_items(app, "File", true, &[
                 &new_chat, &new_agent, &sep1,
-                &manage_agents, &group_chat, &settings, &sep2,
+                &manage_agents, &settings, &sep2,
                 &restart_backend, &sep3, &quit,
             ])?;
 
@@ -145,9 +144,8 @@ pub fn run() {
                     "menu_new_chat" => Some("document.getElementById('new-chat-button')?.click()"),
                     "menu_new_agent" => Some("document.getElementById('new-agent-button')?.click()"),
                     "menu_manage_agents" => Some("document.getElementById('manage-agents-button')?.click()"),
-                    "menu_group_chat" => Some("document.getElementById('new-arena-button')?.click()"),
                     "menu_toggle_sidebar" | "menu_toggle_sidebar_view" => Some("document.getElementById('sidebar-toggle')?.click()"),
-                    "menu_settings" => Some("document.getElementById('settings-button')?.click()"),
+                    "menu_settings" => Some("document.getElementById('settings-toggle-button')?.click()"),
                     _ => None,
                 };
                 if let Some(js) = js {

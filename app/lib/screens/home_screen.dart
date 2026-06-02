@@ -7,6 +7,7 @@ import '../states/chat_state.dart';
 import '../states/agent_state.dart';
 import 'settings_screen.dart';
 import 'agent_profile_screen.dart';
+import 'schedules_tab.dart';
 import '../widgets/agent_picker_sheet.dart';
 import '../services/update_service.dart';
 
@@ -228,6 +229,7 @@ class _HomeScreenState extends State<HomeScreen>
           _buildChatTab(context),
           _ChatListTab(onSwitchToChat: _switchToChat),
           const _AgentsTab(),
+          const SchedulesTab(),
         ],
       ),
     );

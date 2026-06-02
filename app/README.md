@@ -62,6 +62,7 @@ The token should be the value from `.cortex/auth_token` or your custom `CORTEX_A
 
 ## Notes
 
+- **No group chat / arena UI**: Multi-agent rooms (`/v1/arenas`, swarm) were removed from the backend and clients. The app only supports single-agent chat, agent profiles, and user schedules (`/v1/schedules` on the **日程** tab).
 - The Flutter app does not auto-fetch the token from `/v1/auth/token` on remote devices.
 - If the app can open the server but file previews or streamed responses fail, the backend URL is usually wrong for that device.
 - The app persists the backend URL and token in local `SharedPreferences`.

@@ -16,7 +16,6 @@ class SettingsState extends ChangeNotifier {
   bool envExists = false;
   String envStatus = '';
   List<dynamic> skills = [];
-  bool isFeishuChatActive = false;
   bool isLoaded = false;
 
   SettingsState() {
@@ -145,8 +144,4 @@ class SettingsState extends ChangeNotifier {
     return envStatus;
   }
 
-  void setFeishuChatActive(bool active) {
-    isFeishuChatActive = active;
-    notifyListeners();
-  }
 }

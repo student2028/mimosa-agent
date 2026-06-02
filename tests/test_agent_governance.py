@@ -13,6 +13,9 @@ from cortex.streaming.deps import RunnerDeps
 # Mock classes to avoid full FastAPI/Executor instantiation
 class DummyConfig:
     def __init__(self):
+        from cortex.config.settings import AgentToolSet
+
+        self.tool_set = AgentToolSet.FULL
         self.allowed_tools = set()
         self.skills_paths = []
         self.prompt = type("PromptCfg", (), {"persona_prompt": None})()
@@ -46,6 +49,7 @@ def mock_profiles():
             "name": "Strict Coder",
             "allowed_tools": ["bash", "edit_file"],
             "skills": ["python_expert"],
+            "tool_set": "command_and_edits",
         },
         "corrupt_agent": "INVALID_DATATYPE_OR_UNPARSEABLE",
     }
@@ -59,12 +63,15 @@ def mock_profiles():
 
 
 def test_apply_profile_config_success(governance_runner):
+    from cortex.config.settings import AgentToolSet
+
     runner = governance_runner()
     config = DummyConfig()
     session = DummySession("c1", "strict_coder")
 
     runner._apply_profile_config(config, session)
 
+    assert config.tool_set == AgentToolSet.COMMAND_AND_EDITS
     assert config.allowed_tools == {"bash", "edit_file"}
     assert config.skills_paths == ["python_expert"]
     assert hasattr(runner, "_cached_profile")

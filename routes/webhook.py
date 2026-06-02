@@ -165,7 +165,7 @@ async def webhook_trigger(request: Request):
     # Special handling for "large" and "big_event" type events
     if event_type in ["large", "big_event"]:
         # For large events, truncate more aggressively to prevent token limits and memory issues
-        payload_str = json.dumps(payload, ensure_ascii=False, indent=2) if isinstance(payload, dict) else str(payload)
+        payload_str = json.dumps(payload, ensure_ascii=False, indent=2) if isinstance(payload, (dict, list)) else str(payload)
         if len(payload_str) > 1000:
             payload_str = payload_str[:1000] + f"\n...[truncated ({event_type})]"
         # Use a more concise prompt for large events to save tokens
@@ -186,7 +186,7 @@ async def webhook_trigger(request: Request):
         agent_prompt = "\n".join(prompt_parts)
     else:
         # Standard handling for other event types
-        payload_str = json.dumps(payload, ensure_ascii=False, indent=2) if isinstance(payload, dict) else str(payload)
+        payload_str = json.dumps(payload, ensure_ascii=False, indent=2) if isinstance(payload, (dict, list)) else str(payload)
         if len(payload_str) > 4000:
             payload_str = payload_str[:4000] + "\n...[truncated]"
 
