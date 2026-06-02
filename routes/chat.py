@@ -144,6 +144,13 @@ async def chat_completions(request: Request):
     explicit_prompt_append = str(body.get("system_prompt_append") or "").strip()
     agent_id = str(body.get("agent_id") or "").strip()
     workdir = str(body.get("workdir") or "").strip()
+    if workdir:
+        expanded_workdir = os.path.expanduser(workdir)
+        if not os.path.isdir(expanded_workdir):
+            logger.warning("Incoming workdir %r is not a valid directory on server. Resetting to default.", workdir)
+            workdir = ""
+        else:
+            workdir = os.path.abspath(expanded_workdir)
     model, bound_profile = server._resolve_runner_model(body.get("model"), agent_id=agent_id)
     system_parts = [
         text
