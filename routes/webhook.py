@@ -114,7 +114,7 @@ async def webhook_trigger(request: Request):
             payload_preview = "cascade_check event"
             message = "Cascade check received - webhook endpoint is working correctly."
         elif event_type == "e2e_event":
-            cascade_id = "e2e_event"
+            cascade_id = f"e2e_event_{uuid.uuid4().hex[:8]}"
             payload_preview = f"e2e_event from {source}"
             message = "E2E event received - webhook endpoint is working correctly."
         else:  # hist_test

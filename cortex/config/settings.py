@@ -217,6 +217,22 @@ class CascadeConfig:
     search_engine: str = "google"
     search_provider: str = "browser"  # 'browser' or 'tavily'
 
+    def __post_init__(self) -> None:
+        # Standardize existing paths
+        if self.workspace_paths:
+            self.workspace_paths = [
+                os.path.abspath(os.path.expanduser(p)) for p in self.workspace_paths
+            ]
+        
+        # Load directories from CORTEX_ALLOWED_FS_ROOTS if set in environment
+        env_roots = os.environ.get("CORTEX_ALLOWED_FS_ROOTS")
+        if env_roots:
+            for r in env_roots.split(","):
+                if r.strip():
+                    abs_path = os.path.abspath(os.path.expanduser(r.strip()))
+                    if abs_path not in self.workspace_paths:
+                        self.workspace_paths.append(abs_path)
+
     @property
     def effective_utility_model(self) -> str:
         """后台任务使用的模型，优先使用 utility_model，为空则 fallback 到对话模型。"""

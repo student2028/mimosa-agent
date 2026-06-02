@@ -389,6 +389,16 @@ class StreamingAgentRunner:
         _default_workspace = Path.home() / "code"
         _default_workspace.mkdir(parents=True, exist_ok=True)
         config.workspace_paths = [str(_default_workspace)]
+        env_roots = os.environ.get(
+            "CORTEX_ALLOWED_FS_ROOTS",
+            "~/Desktop,~/Downloads,~/Documents,~/Pictures,~/tmp",
+        )
+        if env_roots:
+            for r in env_roots.split(","):
+                if r.strip():
+                    abs_path = os.path.abspath(os.path.expanduser(r.strip()))
+                    if abs_path not in config.workspace_paths:
+                        config.workspace_paths.append(abs_path)
         config.checkpoint_enabled = True
         config.checkpoint_dir = self.storage_scope.get(
             "checkpoint_dir",

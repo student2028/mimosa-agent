@@ -180,9 +180,9 @@ def _is_within_workspace(path: str, workspace_paths: list[str]) -> bool:
     """Check if a resolved path is within any allowed workspace."""
     if not workspace_paths:
         return True
-    abs_path = os.path.abspath(path)
+    abs_path = os.path.abspath(os.path.expanduser(path))
     for ws in workspace_paths:
-        abs_ws = os.path.abspath(ws)
+        abs_ws = os.path.abspath(os.path.expanduser(ws))
         try:
             if os.path.commonpath([abs_path, abs_ws]) == abs_ws:
                 return True
@@ -499,9 +499,9 @@ def _resolve_guard_path(path_token: str, cwd: str) -> str:
 def _is_within_any_workspace(path: str, workspace_paths: list[str]) -> bool:
     if not workspace_paths:
         return True
-    abs_path = os.path.abspath(path)
+    abs_path = os.path.abspath(os.path.expanduser(path))
     for workspace in workspace_paths:
-        abs_workspace = os.path.abspath(workspace)
+        abs_workspace = os.path.abspath(os.path.expanduser(workspace))
         try:
             if os.path.commonpath([abs_path, abs_workspace]) == abs_workspace:
                 return True
