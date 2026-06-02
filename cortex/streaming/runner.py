@@ -127,6 +127,42 @@ class StreamingAgentRunner:
                     raise
                 logger.warning("StreamingAgentRunner event listener failed: %s", e)
 
+    @staticmethod
+    def _normalize_existing_workdir(workdir: str | None) -> str:
+        """Return a server-local absolute workdir, or empty if it is unusable."""
+        raw = str(workdir or "").strip()
+        if not raw:
+            return ""
+        expanded = os.path.expanduser(raw)
+        if not os.path.isdir(expanded):
+            logger.warning(
+                "Ignoring unavailable workdir %r; falling back to default workspace.",
+                raw,
+            )
+            return ""
+        return os.path.abspath(expanded)
+
+    @staticmethod
+    def _workspace_paths_for(workdir: str = "") -> list[str]:
+        _default_workspace = Path.home() / "code"
+        _default_workspace.mkdir(parents=True, exist_ok=True)
+        workspace_paths = [str(_default_workspace)]
+        env_roots = os.environ.get(
+            "CORTEX_ALLOWED_FS_ROOTS",
+            "~/Desktop,~/Downloads,~/Documents,~/Pictures,~/tmp",
+        )
+        if env_roots:
+            for r in env_roots.split(","):
+                if r.strip():
+                    abs_path = os.path.abspath(os.path.expanduser(r.strip()))
+                    if abs_path not in workspace_paths:
+                        workspace_paths.append(abs_path)
+        if workdir:
+            abs_workdir = os.path.abspath(os.path.expanduser(workdir))
+            if abs_workdir not in workspace_paths:
+                workspace_paths.append(abs_workdir)
+        return workspace_paths
+
     async def run_and_stream(self, msg: str, images: list[dict] | None = None) -> AsyncGenerator[str, None]:
         """Start the async engine task and yield SSE events."""
         if self._is_running:
@@ -387,19 +423,7 @@ class StreamingAgentRunner:
         config.api_base = model_cfg["api_base"] or deps.default_api_base
         config.model = model_cfg["raw_model"]
         config.mode = self.mode
-        _default_workspace = Path.home() / "code"
-        _default_workspace.mkdir(parents=True, exist_ok=True)
-        config.workspace_paths = [str(_default_workspace)]
-        env_roots = os.environ.get(
-            "CORTEX_ALLOWED_FS_ROOTS",
-            "~/Desktop,~/Downloads,~/Documents,~/Pictures,~/tmp",
-        )
-        if env_roots:
-            for r in env_roots.split(","):
-                if r.strip():
-                    abs_path = os.path.abspath(os.path.expanduser(r.strip()))
-                    if abs_path not in config.workspace_paths:
-                        config.workspace_paths.append(abs_path)
+        config.workspace_paths = self._workspace_paths_for(self.workdir)
         config.checkpoint_enabled = True
         config.checkpoint_dir = self.storage_scope.get(
             "checkpoint_dir",
@@ -615,6 +639,9 @@ class StreamingAgentRunner:
             session.agent_id = self.agent_id
 
         runtime_context = dict(getattr(session, "runtime_context", {}) or {})
+        request_workdir = self._normalize_existing_workdir(self.workdir)
+        persisted_workdir = self._normalize_existing_workdir(runtime_context.get("workdir"))
+        self.workdir = request_workdir or persisted_workdir
         if self.system_prompt_append:
             runtime_context["system_prompt_append"] = self.system_prompt_append
         else:
@@ -635,10 +662,7 @@ class StreamingAgentRunner:
             runtime_context["public_base_url"] = self.public_base_url
         else:
             runtime_context.setdefault("public_base_url", "")
-        if self.workdir:
-            runtime_context["workdir"] = self.workdir
-        else:
-            runtime_context.setdefault("workdir", "")
+        runtime_context["workdir"] = self.workdir
         session.runtime_context = runtime_context
         sm.persist_session(session)
 
@@ -707,23 +731,8 @@ class StreamingAgentRunner:
                 executor.config.api_key = model_cfg["api_key"] or deps.default_api_key
                 executor.config.api_base = model_cfg["api_base"] or deps.default_api_base
                 executor.llm_client = executor._create_llm_client()
-            if self.workdir:
-                executor.config.workdir = self.workdir
-
-            _default_workspace = Path.home() / "code"
-            _default_workspace.mkdir(parents=True, exist_ok=True)
-            workspace_paths = [str(_default_workspace)]
-            env_roots = os.environ.get(
-                "CORTEX_ALLOWED_FS_ROOTS",
-                "~/Desktop,~/Downloads,~/Documents,~/Pictures,~/tmp",
-            )
-            if env_roots:
-                for r in env_roots.split(","):
-                    if r.strip():
-                        abs_path = os.path.abspath(os.path.expanduser(r.strip()))
-                        if abs_path not in workspace_paths:
-                            workspace_paths.append(abs_path)
-            executor.config.workspace_paths = workspace_paths
+            executor.config.workdir = self.workdir or None
+            executor.config.workspace_paths = self._workspace_paths_for(self.workdir)
 
             self._apply_request_prompt_context(executor.config)
             self._apply_profile_config(executor.config, session)  # ← every turn

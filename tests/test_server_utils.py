@@ -636,6 +636,8 @@ class TestSessionMetadataPersistence:
             "api_key": "",
             "api_base": "",
         }
+        project_dir = tmp_path / "project-x"
+        project_dir.mkdir()
 
         runner = StreamingAgentRunner(
             model="new-model",
@@ -651,7 +653,7 @@ class TestSessionMetadataPersistence:
             agent_id="agent-new",
             mode="plan",
             public_base_url="http://example.test:8123",
-            workdir="/tmp/project-x",
+            workdir=str(project_dir),
             deps=_test_runner_deps(manager, resolve_model_selection=resolve),
         )
         fake_executor = _FakeExecutor(CascadeRunStatus.IDLE)
@@ -676,7 +678,7 @@ class TestSessionMetadataPersistence:
         assert persisted["agent_id"] == "agent-new"
 
         execution_context = json.loads(persisted["execution_context"])
-        assert execution_context["workdir"] == "/tmp/project-x"
+        assert execution_context["workdir"] == str(project_dir)
         assert execution_context["public_base_url"] == "http://example.test:8123"
         assert execution_context["system_prompt_append"] == "REQUEST_APPEND"
         assert execution_context["allowed_tools"] == ["run_command"]
@@ -692,7 +694,7 @@ class TestSessionMetadataPersistence:
         assert restored.model == "new-model"
         assert restored.mode == "plan"
         assert restored.agent_id == "agent-new"
-        assert restored.runtime_context["workdir"] == "/tmp/project-x"
+        assert restored.runtime_context["workdir"] == str(project_dir)
         assert restored.runtime_context["public_base_url"] == "http://example.test:8123"
         assert restored.runtime_context["system_prompt_append"] == "REQUEST_APPEND"
 
@@ -709,6 +711,8 @@ class TestSessionMetadataPersistence:
             model="old-model",
             agent_id="bound-agent",
         )
+        existing_project_dir = tmp_path / "existing-project"
+        existing_project_dir.mkdir()
         session.runtime_context = {
             "system_prompt_append": "EXISTING_APPEND",
             "storage_scope": {
@@ -717,7 +721,7 @@ class TestSessionMetadataPersistence:
             "allowed_tools": ["run_command"],
             "skills": ["/tmp/existing-skill"],
             "public_base_url": "http://existing.example",
-            "workdir": "/tmp/existing-project",
+            "workdir": str(existing_project_dir),
         }
         manager.persist_session(session)
         session.executor = None
@@ -755,7 +759,7 @@ class TestSessionMetadataPersistence:
         assert prepared_session.agent_id == "bound-agent"
         assert prepared_session.model == "new-model"
         assert prepared_session.mode == "plan"
-        assert prepared_session.runtime_context["workdir"] == "/tmp/existing-project"
+        assert prepared_session.runtime_context["workdir"] == str(existing_project_dir)
         assert prepared_session.runtime_context["public_base_url"] == "http://existing.example"
         assert prepared_session.runtime_context["system_prompt_append"] == "EXISTING_APPEND"
         assert prepared_session.runtime_context["allowed_tools"] == ["run_command"]
@@ -764,7 +768,7 @@ class TestSessionMetadataPersistence:
         persisted = manager._db.get_session("persist-meta-keep")
         assert persisted["agent_id"] == "bound-agent"
         execution_context = json.loads(persisted["execution_context"])
-        assert execution_context["workdir"] == "/tmp/existing-project"
+        assert execution_context["workdir"] == str(existing_project_dir)
         assert execution_context["public_base_url"] == "http://existing.example"
         assert execution_context["system_prompt_append"] == "EXISTING_APPEND"
 
