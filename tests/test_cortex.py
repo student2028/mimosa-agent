@@ -694,6 +694,50 @@ class TestCommandTools:
         assert not result.success
         assert "outside" in result.output.lower() and "workspace" in result.output.lower()
 
+    def test_run_command_bypasses_guard_on_pre_approved(self, tmp_path):
+        from cortex.state.trajectory import CortexTrajectory
+        from cortex.tools.base import StepSource
+
+        # 1. Simulate trajectory with ask_user_question followed by user input "1" (yes)
+        traj = CortexTrajectory()
+        
+        ask_step = traj.create_step(
+            StepType.ASK_USER_QUESTION,
+            source=StepSource.MODEL
+        )
+        ask_step.arguments = {
+            "Question": "是否允许执行命令: rm -rf /tmp/outside_path",
+            "Options": ["是", "否"]
+        }
+        ask_step.mark_running()
+        ask_step.mark_done("🤔 是否允许执行命令: rm -rf /tmp/outside_path\n  1. 是\n  2. 否")
+        
+        user_step = traj.create_step(
+            StepType.USER_INPUT,
+            source=StepSource.USER_EXPLICIT
+        )
+        user_step.mark_running()
+        user_step.mark_done("1")
+        
+        class MockExecutor:
+            def __init__(self, trajectory):
+                self._trajectory = trajectory
+            @property
+            def trajectory(self):
+                return self._trajectory
+                
+        executor = MockExecutor(traj)
+        ctx = ExecutionContext(workspace_paths=[str(tmp_path)])
+        ctx.metadata["executor"] = executor
+        
+        tool = RunCommandTool()
+        args_res = tool._validate_args(
+            {"CommandLine": "rm -rf /tmp/outside_path", "Cwd": str(tmp_path)},
+            ctx
+        )
+        assert isinstance(args_res, tuple)
+        assert args_res[0] == "rm -rf /tmp/outside_path"
+
     def test_spawn_background_watcher_sync_waiter_invokes_hook(self):
         import time
         from types import SimpleNamespace

@@ -24,6 +24,87 @@ from cortex.utils.process_manager import (
 logger = logging.getLogger(__name__)
 
 
+def _is_command_pre_approved(command: str, context: ExecutionContext) -> bool:
+    """
+    Check if the command has been pre-approved by the user in the trajectory history.
+    """
+    import shlex
+    executor = context.metadata.get("executor")
+    if not executor or not hasattr(executor, "trajectory") or not executor.trajectory:
+        return False
+
+    trajectory = executor.trajectory
+    steps = trajectory.steps
+
+    # 1. 找到最后一个 USER_INPUT 步骤（也就是用户的最新回答）
+    last_user_idx = -1
+    for i in range(len(steps) - 1, -1, -1):
+        if steps[i].step_type == StepType.USER_INPUT:
+            last_user_idx = i
+            break
+            
+    if last_user_idx == -1:
+        return False
+        
+    user_input_step = steps[last_user_idx]
+    user_answer = str(user_input_step.output).strip().lower()
+    
+    # 2. 往前寻找离这个 USER_INPUT 最近的 ASK_USER_QUESTION 步骤
+    ask_step = None
+    for i in range(last_user_idx - 1, -1, -1):
+        if steps[i].step_type == StepType.ASK_USER_QUESTION:
+            ask_step = steps[i]
+            break
+            
+    if not ask_step:
+        return False
+        
+    # 3. 检查问题（Question）是否和命令（command）相关
+    question = str(ask_step.arguments.get("Question") or ask_step.metadata.get("question") or "").strip().lower()
+    options = ask_step.arguments.get("Options") or ask_step.metadata.get("options") or []
+    
+    # 命令名，如 "rm"
+    try:
+        cmd_parts = shlex.split(command)
+    except ValueError:
+        cmd_parts = command.split()
+    cmd_name = cmd_parts[0] if cmd_parts else ""
+    
+    has_cmd_ref = False
+    if command.strip().lower() in question:
+        has_cmd_ref = True
+    elif cmd_name and cmd_name in question:
+        # 如果命令名在问题中，且命令参数中的一部分也在问题中
+        for part in cmd_parts[1:]:
+            if not part.startswith("-") and os.path.basename(part) in question:
+                has_cmd_ref = True
+                break
+                
+    if not has_cmd_ref:
+        return False
+        
+    # 4. 检查用户的回答是否表示同意
+    is_approved = False
+    positive_words = {"是", "确认", "确定", "可以", "好", "好的", "yes", "y", "ok", "approve", "confirm", "allow"}
+    if user_answer in positive_words:
+        is_approved = True
+    elif any(word in user_answer for word in {"是", "确认", "确定", "allow", "批准", "允许"}):
+        is_approved = True
+    elif options:
+        first_option = str(options[0]).strip().lower()
+        if user_answer == "1" or user_answer == first_option:
+            if any(word in first_option for word in {"是", "确认", "确定", "yes", "y", "ok", "approve", "confirm", "allow", "跑", "执行", "允许"}):
+                is_approved = True
+        elif len(options) > 1:
+            for idx, opt in enumerate(options):
+                opt_str = str(opt).strip().lower()
+                if (user_answer == str(idx + 1) or user_answer == opt_str) and any(word in opt_str for word in {"是", "确认", "确定", "yes", "y", "ok", "approve", "confirm", "allow", "允许"}):
+                    is_approved = True
+                    break
+                    
+    return is_approved
+
+
 class RunCommandTool(Tool):
     """
     Run a shell command.
@@ -80,7 +161,10 @@ class RunCommandTool(Tool):
 
         verdict = audit_bash_command(command, cwd, context.workspace_paths)
         if not verdict.allowed:
-            return StepResult.error_result(verdict.reason, StepType.RUN_COMMAND)
+            if _is_command_pre_approved(command, context):
+                logger.info("Command %r was pre-approved by user, bypassing bash guard.", command)
+            else:
+                return StepResult.error_result(verdict.reason, StepType.RUN_COMMAND)
 
         terminal = getattr(context, "shared_terminal", None)
         if not terminal and not os.path.isdir(cwd):
