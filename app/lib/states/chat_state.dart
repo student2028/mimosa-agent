@@ -632,6 +632,9 @@ class ChatState extends ChangeNotifier with WidgetsBindingObserver {
         _activeClient = null;
       }
       _clearChatStreaming(chat.id, client: client);
+      if (shouldProcessQueue) {
+        unawaited(_processQueueForChat(chat.id));
+      }
       if (shouldFinalizeSteps) {
         _finalizeSteps(assistantMsg);
       }
@@ -641,9 +644,6 @@ class ChatState extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
       if (shouldSyncRenderedTurnCount && chat.cascadeId != null) {
         await _syncRenderedTurnCount(chat.cascadeId!);
-      }
-      if (shouldProcessQueue) {
-        unawaited(_processQueueForChat(chat.id));
       }
     }
   }
@@ -1138,6 +1138,7 @@ class ChatState extends ChangeNotifier with WidgetsBindingObserver {
         // Background transition — _onReturnToForeground will resume.
       } else {
         _clearChatStreaming(chatId, client: client);
+        unawaited(_processQueueForChat(chatId));
         _finalizeSteps(assistantMsg);
         chat.updatedAt = DateTime.now().millisecondsSinceEpoch;
         await _storage.saveChats(chatHistory);
@@ -1146,7 +1147,6 @@ class ChatState extends ChangeNotifier with WidgetsBindingObserver {
         if (chat.cascadeId != null) {
           await _syncRenderedTurnCount(chat.cascadeId!);
         }
-        unawaited(_processQueueForChat(chatId));
       }
     }
   }
