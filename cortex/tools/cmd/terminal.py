@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from cortex.tools.base import ExecutionContext, StepResult, StepType, Tool
-from cortex.tools.command_tools import _background_commands
+from cortex.utils.process_manager import get_background_process
 
 
 @dataclass(frozen=True)
@@ -39,7 +39,7 @@ def resolve_terminal(
             command=getattr(terminal, "bg_command", None),
         )
 
-    bg_cmd = _background_commands.get(pid)
+    bg_cmd = get_background_process(context, pid)
     if bg_cmd:
         status = "done" if bg_cmd.is_done else "running"
         return TerminalSnapshot(

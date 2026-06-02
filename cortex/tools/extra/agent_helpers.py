@@ -7,7 +7,7 @@ import os
 from typing import Any
 
 from cortex.tools.base import ExecutionContext, StepResult, StepType, Tool
-from cortex.tools.lint_helpers import bug_report_commands, detect_language, run_commands
+from cortex.utils.lint_helpers import bug_report_commands, detect_language, run_commands
 
 
 class DeepThinkTool(Tool):

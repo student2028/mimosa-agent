@@ -25,7 +25,6 @@ from cortex.tools.extra.workspace import (
     ReadNotebookTool,
     RelatedFilesTool,
 )
-from cortex.tools.file_tools import ViewContentChunkTool, ViewFileOutlineTool
 
 __all__ = [
     "CheckDeployStatusTool",
@@ -45,8 +44,6 @@ __all__ = [
     "RelatedFilesTool",
     "ReportBugsTool",
     "SuggestedResponsesTool",
-    "ViewContentChunkTool",
-    "ViewFileOutlineTool",
     "TOOLS",
 ]
 

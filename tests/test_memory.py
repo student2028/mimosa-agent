@@ -25,7 +25,7 @@ from cortex.memory.manager import TOOL_RESULT_CLEAR_MAX_CHARS, compact_tool_resu
 from cortex.memory.types import MemorySource, MemoryTrigger
 from cortex.tools.base import StepSource, StepType
 from cortex.tools.base import ExecutionContext
-from cortex.tools.memory_tools import MemorySearchTool
+from cortex.tools.memory import MemorySearchTool
 
 
 class TestCoreMemory:

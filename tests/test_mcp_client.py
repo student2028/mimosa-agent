@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from cortex.tools.mcp_client import (
+from cortex.integrations.mcp_client import (
     StdioMCPServerSpec,
     default_mcp_config_path,
     load_mcp_servers_dict,

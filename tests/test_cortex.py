@@ -241,7 +241,7 @@ class TestToolRegistry:
 
 # ── Feature 2: File Tools ──
 
-from cortex.tools.file_tools import (
+from cortex.tools.fs import (
     FindTool, ListDirectoryTool, ReplaceFileContentTool, ViewFileTool, WriteToFileTool,
 )
 
@@ -266,6 +266,15 @@ class TestFileTools:
         assert "line5" in result.output
         assert "line8" in result.output
 
+    def test_view_file_output_uses_real_newlines(self, tmp_path):
+        f = tmp_path / "test.py"
+        f.write_text("alpha\nbeta\n")
+        result = ViewFileTool().execute({"AbsolutePath": str(f)}, ExecutionContext())
+        assert result.success
+        assert "\n" in result.output
+        assert "\\n" not in result.output
+        assert result.output.index("alpha") < result.output.index("beta")
+
     def test_view_nonexistent(self):
         tool = ViewFileTool()
         result = tool.execute({"AbsolutePath": "/nonexistent/file.py"}, ExecutionContext())
@@ -278,6 +287,16 @@ class TestFileTools:
         assert result.success
         assert os.path.exists(target)
         assert open(target).read() == "print('hello')\n"
+
+    def test_write_file_line_count_metadata(self, tmp_path):
+        target = str(tmp_path / "lines.txt")
+        content = "a\nb\nc\n"
+        result = WriteToFileTool().execute(
+            {"TargetFile": target, "CodeContent": content, "Overwrite": True},
+            ExecutionContext(),
+        )
+        assert result.success
+        assert result.metadata["lines"] == 3
 
     def test_write_no_overwrite(self, tmp_path):
         f = tmp_path / "existing.py"
@@ -304,6 +323,14 @@ class TestFileTools:
         assert result.success
         assert "a.py" in result.output
         assert "subdir" in result.output
+
+    def test_list_directory_output_uses_real_newlines(self, tmp_path):
+        (tmp_path / "a.py").write_text("a")
+        (tmp_path / "b.txt").write_text("b")
+        result = ListDirectoryTool().execute({"DirectoryPath": str(tmp_path)}, ExecutionContext())
+        assert result.success
+        assert "\n" in result.output
+        assert "\\n" not in result.output
 
     def test_find_tool(self, tmp_path):
         (tmp_path / "hello.py").write_text("x")
@@ -391,7 +418,7 @@ class TestSearchTools:
 
 import asyncio
 
-from cortex.tools.command_tools import (
+from cortex.tools.cmd.executor import (
     CommandStatusTool,
     RunCommandTool,
     SendCommandInputTool,
@@ -598,6 +625,91 @@ class TestCommandTools:
 
         assert not result.success
         assert "outside" in result.output.lower() and "workspace" in result.output.lower()
+
+    def test_spawn_background_watcher_sync_waiter_invokes_hook(self):
+        import time
+        from types import SimpleNamespace
+
+        from cortex.utils.process_manager import spawn_background_watcher
+
+        ctx = ExecutionContext()
+        seen: dict[str, object] = {}
+
+        async def hook(*, cmd_id, exit_code, cascade_id, agent_id):
+            seen.update(
+                {
+                    "cmd_id": cmd_id,
+                    "exit_code": exit_code,
+                    "cascade_id": cascade_id,
+                    "agent_id": agent_id,
+                }
+            )
+
+        ctx.metadata["background_complete_hook"] = hook
+        ctx.metadata["cascade_session"] = SimpleNamespace(
+            cascade_id="cascade-1", agent_id="agent-1"
+        )
+
+        spawn_background_watcher(ctx, "cmd-abc", lambda: 0)
+        deadline = time.time() + 2.0
+        while time.time() < deadline and not seen:
+            time.sleep(0.05)
+
+        assert seen == {
+            "cmd_id": "cmd-abc",
+            "exit_code": 0,
+            "cascade_id": "cascade-1",
+            "agent_id": "agent-1",
+        }
+
+    def test_launch_command_sync_background_watcher_no_await_error(self, tmp_path):
+        import logging
+        import time
+        from types import SimpleNamespace
+
+        from cortex.utils.process_manager import launch_command_sync
+
+        ctx = ExecutionContext(workspace_paths=[str(tmp_path)])
+        ctx.metadata["cascade_session"] = SimpleNamespace(
+            cascade_id="cascade-2", agent_id="agent-2"
+        )
+        notified: dict[str, int | None] = {}
+
+        async def hook(*, cmd_id, exit_code, cascade_id, agent_id):
+            notified["exit_code"] = exit_code
+
+        ctx.metadata["background_complete_hook"] = hook
+
+        logger = logging.getLogger("cortex.utils.process_manager")
+        records: list[logging.LogRecord] = []
+
+        class _Handler(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        handler = _Handler()
+        logger.addHandler(handler)
+        try:
+            cmd_id, is_bg, exit_code, _output = launch_command_sync(
+                "sleep 0.15",
+                str(tmp_path),
+                0,
+                ctx,
+            )
+            assert is_bg
+            assert exit_code is None
+            deadline = time.time() + 3.0
+            while time.time() < deadline and "exit_code" not in notified:
+                time.sleep(0.05)
+        finally:
+            logger.removeHandler(handler)
+
+        assert notified.get("exit_code") == 0
+        assert not any(
+            "can't be used in 'await' expression" in r.getMessage()
+            for r in records
+        )
+        assert cmd_id in ctx.background_processes
 
 
 # ── Feature 2: Agent Tools ──

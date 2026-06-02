@@ -430,6 +430,9 @@ class StreamingAgentRunner:
         # Inject notification manager for NotifyUserTool
         executor._execution_context.metadata["notification_manager"] = deps.notification_manager
         executor._execution_context.metadata["cascade_session"] = session
+        from cortex.streaming.background_hooks import install_background_complete_hook
+
+        install_background_complete_hook(executor._execution_context)
         # Tools can push live SSE via the same path as LLM chunks.
         executor._execution_context.metadata["sse_emit"] = self._emit
         return executor
@@ -688,6 +691,9 @@ class StreamingAgentRunner:
         if "notification_manager" not in executor._execution_context.metadata:
             executor._execution_context.metadata["notification_manager"] = self._deps.notification_manager
         executor._execution_context.metadata["cascade_session"] = session
+        from cortex.streaming.background_hooks import install_background_complete_hook
+
+        install_background_complete_hook(executor._execution_context)
         executor._execution_context.metadata["sse_emit"] = self._emit
 
         if executor.config.mode != self.mode:

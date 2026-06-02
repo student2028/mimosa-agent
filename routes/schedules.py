@@ -36,8 +36,6 @@ async def create_schedule(request: Request):
 
     try:
         schedule = schedule_from_request(body)
-        if schedule.schedule_kind == "cron" and schedule.cron_expr:
-            pass
 
         db.add_schedule(schedule.to_db_row())
         return {"ok": True, "schedule": schedule.to_dict()}

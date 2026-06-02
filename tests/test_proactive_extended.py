@@ -290,7 +290,7 @@ class TestDeliveryTracking:
 class TestCreateSkillYAMLExotic:
     @pytest.fixture
     def tool_and_ctx(self):
-        from cortex.tools.extra_tools import CreateSkillTool
+        from cortex.tools.extra import CreateSkillTool
         from cortex.tools.base import ExecutionContext
         return CreateSkillTool(), ExecutionContext(workspace_paths=["/tmp"])
 
@@ -582,7 +582,7 @@ class TestSSRFGuardComprehensive:
 
 class TestNotifyUserToolEdgeCases:
     def test_whitespace_only_title_rejected(self):
-        from cortex.tools.extra_tools import NotifyUserTool
+        from cortex.tools.extra import NotifyUserTool
         from cortex.tools.base import ExecutionContext
         tool = NotifyUserTool()
         ctx = ExecutionContext(workspace_paths=["/tmp"])
@@ -590,7 +590,7 @@ class TestNotifyUserToolEdgeCases:
         assert not r.success
 
     def test_whitespace_only_body_rejected(self):
-        from cortex.tools.extra_tools import NotifyUserTool
+        from cortex.tools.extra import NotifyUserTool
         from cortex.tools.base import ExecutionContext
         tool = NotifyUserTool()
         ctx = ExecutionContext(workspace_paths=["/tmp"])
@@ -598,7 +598,7 @@ class TestNotifyUserToolEdgeCases:
         assert not r.success
 
     def test_priority_passed_through(self):
-        from cortex.tools.extra_tools import NotifyUserTool
+        from cortex.tools.extra import NotifyUserTool
         from cortex.tools.base import ExecutionContext
         from cortex.integrations.notify import NotificationManager
 
@@ -613,7 +613,7 @@ class TestNotifyUserToolEdgeCases:
         assert history[0]["priority"] == "high"
 
     def test_source_is_agent(self):
-        from cortex.tools.extra_tools import NotifyUserTool
+        from cortex.tools.extra import NotifyUserTool
         from cortex.tools.base import ExecutionContext
         from cortex.integrations.notify import NotificationManager
 
@@ -632,7 +632,7 @@ class TestNotifyWeChatToolEdgeCases:
     def test_priority_passed_through(self, tmp_dir):
         from cortex.integrations.notify import NotificationManager, WeChatChannel
         from cortex.tools.base import ExecutionContext
-        from cortex.tools.extra_tools import NotifyWeChatTool
+        from cortex.tools.extra import NotifyWeChatTool
 
         queue_file = tmp_dir / "wechat_queue.json"
         mgr = NotificationManager()
@@ -649,7 +649,7 @@ class TestNotifyWeChatToolEdgeCases:
 
     def test_whitespace_validation(self):
         from cortex.tools.base import ExecutionContext
-        from cortex.tools.extra_tools import NotifyWeChatTool
+        from cortex.tools.extra import NotifyWeChatTool
 
         tool = NotifyWeChatTool()
         ctx = ExecutionContext(workspace_paths=["/tmp"])
@@ -710,7 +710,7 @@ class TestNotifyEndpointEdgeCases:
 class TestEndToEnd:
     def test_create_skill_then_discover(self):
         """Create a skill via tool, then verify it's discoverable via API."""
-        from cortex.tools.extra_tools import CreateSkillTool
+        from cortex.tools.extra import CreateSkillTool
         from cortex.tools.base import ExecutionContext
         from cortex.extensions.skills import discover_skills
 

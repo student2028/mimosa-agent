@@ -36,7 +36,7 @@ from mcp.client.stdio import stdio_client
 from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamablehttp_client
 
-from cortex.tools.mcp_client import (
+from cortex.integrations.mcp_client import (
     default_mcp_config_path,
     resolve_mcp_config_path,
 )

@@ -9,7 +9,7 @@ import subprocess
 from typing import Any
 
 from cortex.tools.base import ExecutionContext, StepResult, StepType, Tool
-from cortex.tools.grep_helpers import run_grep
+from cortex.utils.grep_helpers import run_grep
 
 
 class FindAllReferencesTool(Tool):

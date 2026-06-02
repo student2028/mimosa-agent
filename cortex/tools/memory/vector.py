@@ -1,13 +1,5 @@
 """
-Unified memory tools — 6 tools replacing the old 12 (knowledge + memory).
-
-Tools:
-  1. memory_save — save a new memory (archival or always-on)
-  2. memory_search — hybrid search (vector + keyword)
-  3. memory_get — get a specific memory by ID
-  4. memory_list — list all memories
-  5. memory_delete — delete a memory by ID
-  6. memory_import — import .md/.txt files into memory
+Vector memory tools (save, search, get, list, delete, import).
 """
 
 from __future__ import annotations
@@ -139,7 +131,7 @@ class MemorySearchTool(Tool):
         )
         if not results:
             return StepResult(
-                output=f"No memories found matching '{query}'.",
+                output=f"No matches found for '{query}'.",
                 step_type=StepType.MEMORY,
             )
 
@@ -149,7 +141,7 @@ class MemorySearchTool(Tool):
             lines.append(f"  • {mem.id}{tags_str}: {mem.content[:200]}")
 
         return StepResult(
-            output="\n".join(lines),
+            output="\\n".join(lines),
             step_type=StepType.MEMORY,
             metadata={"count": len(results)},
         )
@@ -191,13 +183,13 @@ class MemoryGetTool(Tool):
                 f"Memory '{memory_id}' not found.", StepType.MEMORY
             )
 
-        tags_str = f"\nTags: {', '.join(mem.tags)}" if mem.tags else ""
+        tags_str = f"\\nTags: {', '.join(mem.tags)}" if mem.tags else ""
         return StepResult(
             output=(
-                f"Memory ID: {mem.id}\n"
-                f"Source: {mem.source.value}\n"
-                f"Trigger: {mem.trigger.value}{tags_str}\n"
-                f"---\n{mem.content}"
+                f"Memory ID: {mem.id}\\n"
+                f"Source: {mem.source.value}\\n"
+                f"Trigger: {mem.trigger.value}{tags_str}\\n"
+                f"---\\n{mem.content}"
             ),
             step_type=StepType.MEMORY,
             metadata={"memory_id": memory_id},
@@ -246,7 +238,6 @@ class MemoryListTool(Tool):
                 step_type=StepType.MEMORY,
             )
 
-        # Filter by source if specified
         if source:
             memories = [m for m in memories if m.source.value == source]
 
@@ -254,11 +245,11 @@ class MemoryListTool(Tool):
         lines = [f"Memory store ({info.get('chunk_count', '?')} chunks from {info.get('file_count', '?')} files):"]
         for mem in memories:
             tags_str = f" [{', '.join(mem.tags[:3])}]" if mem.tags else ""
-            preview = mem.content[:120].replace('\n', ' ')
+            preview = mem.content[:120].replace('\\n', ' ')
             lines.append(f"  • {mem.id} [{mem.source.value}]{tags_str}: {preview}")
 
         return StepResult(
-            output="\n".join(lines),
+            output="\\n".join(lines),
             step_type=StepType.MEMORY,
             metadata={"count": len(memories)},
         )
@@ -359,7 +350,6 @@ class MemoryImportTool(Tool):
         if not mm:
             return StepResult.error_result("Memory system not initialized.", StepType.MEMORY)
 
-        # Path validation
         target = file_path or dir_path
         if context.workspace_paths or context.allowed_paths:
             all_allowed = list(context.workspace_paths or []) + list(context.allowed_paths or [])
@@ -380,7 +370,7 @@ class MemoryImportTool(Tool):
                 return StepResult.error_result(result["error"], StepType.MEMORY)
             return StepResult(
                 output=(
-                    f"✓ Imported: {result['path']}\n"
+                    f"✓ Imported: {result['path']}\\n"
                     f"Chunks: {result['chunks']} | Chars: {result['total_chars']}"
                 ),
                 step_type=StepType.MEMORY,
@@ -392,159 +382,12 @@ class MemoryImportTool(Tool):
             )
             if "error" in result:
                 return StepResult.error_result(result["error"], StepType.MEMORY)
-            details = "\n".join(result.get("details", []))
+            details = "\\n".join(result.get("details", []))
             return StepResult(
                 output=(
                     f"Batch import: {result['success']} imported, "
-                    f"{result['failed']} failed\n{details}"
+                    f"{result['failed']} failed\\n{details}"
                 ),
                 step_type=StepType.MEMORY,
                 metadata=result,
             )
-
-
-class CoreMemoryAppendTool(Tool):
-    """Append content to a core memory block."""
-
-    def tool_name(self) -> str:
-        return "core_memory_append"
-
-    def tool_description(self) -> str:
-        return (
-            "Append new information to a CORE MEMORY block. "
-            "Core memory is a small notepad that is ALWAYS visible in your context. "
-            "Use 'human' for essential facts about the user (name, preferences, role). "
-            "Use 'project' for essential project facts (language, framework, conventions). "
-            "Keep entries very concise — core memory has a strict character limit. "
-            "For detailed or situational knowledge, use save_memory (archival) instead."
-        )
-
-    def tool_parameters(self) -> dict:
-        return {
-            "type": "object",
-            "properties": {
-                "Label": {
-                    "type": "string",
-                    "enum": ["human", "project"],
-                    "description": "Which core memory block to append to.",
-                },
-                "Content": {
-                    "type": "string",
-                    "description": "The content to append. Be concise.",
-                },
-            },
-            "required": ["Label", "Content"],
-        }
-
-    def execute(self, arguments: dict[str, Any], context: ExecutionContext) -> StepResult:
-        label = arguments.get("Label", "")
-        content = arguments.get("Content", "")
-
-        if not label or not content:
-            return StepResult.error_result("Label and Content are required", StepType.MEMORY)
-
-        mm = context.memory_manager
-        if not mm or not mm.core_memory:
-            return StepResult.error_result("Core memory not initialized.", StepType.MEMORY)
-
-        try:
-            new_content = mm.core_memory.append(label, content)
-            revision = mm.core_memory.get_block_revision(label)
-            return StepResult(
-                output=(
-                    f"Core memory [{label}] updated at revision {revision}. "
-                    f"Current content:\n{new_content}"
-                ),
-                step_type=StepType.MEMORY,
-                metadata={"label": label, "length": len(new_content), "revision": revision},
-            )
-        except ValueError as e:
-            return StepResult.error_result(str(e), StepType.MEMORY)
-
-
-class CoreMemoryReplaceTool(Tool):
-    """Replace content in a core memory block."""
-
-    def tool_name(self) -> str:
-        return "core_memory_replace"
-
-    def tool_description(self) -> str:
-        return (
-            "Replace specific content within a CORE MEMORY block. "
-            "Use this to update outdated facts or condense verbose entries "
-            "in your always-visible notepad. "
-            "You must specify the exact old content to find and replace. "
-            "Provide ExpectedRevision when available to prevent overwriting a stale read."
-        )
-
-    def tool_parameters(self) -> dict:
-        return {
-            "type": "object",
-            "properties": {
-                "Label": {
-                    "type": "string",
-                    "enum": ["human", "project"],
-                    "description": "Which core memory block to edit.",
-                },
-                "OldContent": {
-                    "type": "string",
-                    "description": "The exact content to find and replace.",
-                },
-                "NewContent": {
-                    "type": "string",
-                    "description": "The replacement content. Can be empty to delete.",
-                },
-                "ExpectedRevision": {
-                    "type": "integer",
-                    "description": (
-                        "Optional optimistic-concurrency guard. If provided, the "
-                        "replace will fail unless the block is still at this revision."
-                    ),
-                },
-            },
-            "required": ["Label", "OldContent", "NewContent"],
-        }
-
-    def execute(self, arguments: dict[str, Any], context: ExecutionContext) -> StepResult:
-        label = arguments.get("Label", "")
-        old_content = arguments.get("OldContent", "")
-        new_content = arguments.get("NewContent", "")
-        expected_revision = arguments.get("ExpectedRevision")
-
-        if not label or not old_content:
-            return StepResult.error_result("Label and OldContent are required", StepType.MEMORY)
-
-        mm = context.memory_manager
-        if not mm or not mm.core_memory:
-            return StepResult.error_result("Core memory not initialized.", StepType.MEMORY)
-
-        try:
-            updated = mm.core_memory.replace(
-                label,
-                old_content,
-                new_content,
-                expected_revision=expected_revision,
-            )
-            revision = mm.core_memory.get_block_revision(label)
-            return StepResult(
-                output=(
-                    f"Core memory [{label}] updated at revision {revision}. "
-                    f"Current content:\n{updated}"
-                ),
-                step_type=StepType.MEMORY,
-                metadata={"label": label, "length": len(updated), "revision": revision},
-            )
-        except ValueError as e:
-            return StepResult.error_result(str(e), StepType.MEMORY)
-
-
-TOOLS = [
-    CoreMemoryAppendTool(),
-    CoreMemoryReplaceTool(),
-    MemorySaveTool(),
-    MemorySearchTool(),
-    MemoryGetTool(),
-    MemoryListTool(),
-    MemoryDeleteTool(),
-    MemoryImportTool(),
-]

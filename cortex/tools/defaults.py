@@ -3,6 +3,12 @@
 This module owns the built-in tool registry composition. The execution engine
 should not need to know every concrete tool class; it only asks this module to
 populate a ToolRegistry.
+
+Package layout:
+  fs/       — view, write, list, find
+  memory/   — core + vector memory tools
+  cmd/      — run_command, command_status, terminal
+  extra/    — deploy, workspace, skills (not file I/O; see fs/)
 """
 
 from __future__ import annotations
@@ -17,15 +23,15 @@ logger = logging.getLogger(__name__)
 def register_default_tools(registry: ToolRegistry) -> None:
     """Register the default single-agent tool bundle."""
     from cortex.tools.agent_tools import TOOLS as AGENT_TOOLS
-    from cortex.tools.command_tools import TOOLS as COMMAND_TOOLS
+    from cortex.tools.cmd.executor import TOOLS as COMMAND_TOOLS
     from cortex.tools.dev_tools import TOOLS as DEV_TOOLS
     from cortex.tools.extra import TOOLS as EXTRA_TOOLS
-    from cortex.tools.file_tools import TOOLS as FILE_TOOLS
-    from cortex.tools.memory_tools import TOOLS as MEMORY_TOOLS
+    from cortex.tools.fs import TOOLS as FILE_TOOLS
+    from cortex.tools.memory import TOOLS as MEMORY_TOOLS
     from cortex.tools.schedule_tools import TOOLS as SCHEDULE_TOOLS
     from cortex.tools.search_tools import TOOLS as SEARCH_TOOLS
     from cortex.tools.subagent import TOOLS as SUBAGENT_TOOLS
-    from cortex.tools.terminal_tools import TOOLS as TERMINAL_TOOLS
+    from cortex.tools.cmd.terminal import TOOLS as TERMINAL_TOOLS
     from cortex.tools.todo_tool import TOOLS as TODO_TOOLS
     from cortex.tools.web_tools import TOOLS as WEB_TOOLS
 

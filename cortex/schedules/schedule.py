@@ -289,9 +289,10 @@ def schedule_from_request(body: dict[str, Any], *, schedule_id: str | None = Non
         category=str(body.get("category", "") or ""),
         metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
     )
-    if kind == "every" and schedule.interval_s > 0 and not schedule.cron_expr:
-        pass
-    elif kind == "cron" and schedule.cron_expr:
+    if kind != "cron":
+        schedule.cron_expr = ""
+
+    if schedule.cron_expr:
         from cortex.core.cron import validate_cron_expr
         err = validate_cron_expr(schedule.cron_expr)
         if err:

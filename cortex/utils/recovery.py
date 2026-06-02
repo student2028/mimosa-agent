@@ -128,6 +128,9 @@ class AutoRecoveryManager:
                     if "notification_manager" not in executor._execution_context.metadata:
                         executor._execution_context.metadata["notification_manager"] = _notification_manager
                     executor._execution_context.metadata["cascade_session"] = session
+                    from cortex.streaming.background_hooks import install_background_complete_hook
+
+                    install_background_complete_hook(executor._execution_context)
                     executor._execution_context.metadata["sse_emit"] = session.push_event
 
                     session_manager.start_session(cascade_id)

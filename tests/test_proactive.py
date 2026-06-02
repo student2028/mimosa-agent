@@ -55,13 +55,13 @@ def skill_ctx(tmp_dir):
 
 @pytest.fixture
 def skill_tool():
-    from cortex.tools.extra_tools import CreateSkillTool
+    from cortex.tools.extra import CreateSkillTool
     return CreateSkillTool()
 
 
 @pytest.fixture
 def notify_tool():
-    from cortex.tools.extra_tools import NotifyUserTool
+    from cortex.tools.extra import NotifyUserTool
     return NotifyUserTool()
 
 
@@ -636,7 +636,7 @@ class TestNotifyWeChatTool:
     def test_routes_only_to_wechat(self, tmp_dir):
         from cortex.integrations.notify import NotificationManager, WeChatChannel
         from cortex.tools.base import ExecutionContext
-        from cortex.tools.extra_tools import NotifyWeChatTool
+        from cortex.tools.extra import NotifyWeChatTool
 
         queue_file = tmp_dir / "wechat_queue.json"
         mgr = NotificationManager()
@@ -658,7 +658,7 @@ class TestNotifyWeChatTool:
 
     def test_rejects_missing_notification_manager(self):
         from cortex.tools.base import ExecutionContext
-        from cortex.tools.extra_tools import NotifyWeChatTool
+        from cortex.tools.extra import NotifyWeChatTool
 
         tool = NotifyWeChatTool()
         ctx = ExecutionContext(workspace_paths=["/tmp"])

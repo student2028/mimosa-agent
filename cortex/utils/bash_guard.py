@@ -9,7 +9,7 @@ Design philosophy:
 - **Default ALLOW** — most commands run silently (the agent needs full power)
 - **Precise BLOCK** — only truly destructive/irreversible ops get flagged
 - **Graceful fallback** — if tree-sitter is not installed, fall back to the
-  legacy shlex-based guard in command_tools.py
+  legacy shlex-based guard in this module
 
 Inspired by Claude Code's tree-sitter shadow parsing (aoH/jvH permission gates).
 """
@@ -485,16 +485,114 @@ def is_tree_sitter_available() -> bool:
 
 # ── Legacy fallback (reuses existing shlex logic) ────────────────────────────
 
+import shlex
+
+def _normalize_command_for_guard(command: str) -> str:
+    return command.strip()
+
+def _resolve_guard_path(path_token: str, cwd: str) -> str:
+    expanded = os.path.expandvars(os.path.expanduser(path_token))
+    if os.path.isabs(expanded):
+        return os.path.abspath(expanded)
+    return os.path.abspath(os.path.join(cwd, expanded))
+
+def _is_within_any_workspace(path: str, workspace_paths: list[str]) -> bool:
+    if not workspace_paths:
+        return True
+    abs_path = os.path.abspath(path)
+    for workspace in workspace_paths:
+        abs_workspace = os.path.abspath(workspace)
+        try:
+            if os.path.commonpath([abs_path, abs_workspace]) == abs_workspace:
+                return True
+        except ValueError:
+            continue
+    return False
+
+def _extract_wrapped_shell_command(tokens: list[str]) -> str | None:
+    if not tokens:
+        return None
+
+    idx = 0
+    if tokens[0] == "env":
+        idx = 1
+        while idx < len(tokens) and "=" in tokens[idx] and not tokens[idx].startswith("-"):
+            idx += 1
+        if idx >= len(tokens):
+            return None
+
+    exe = os.path.basename(tokens[idx])
+    if exe in {"bash", "sh", "zsh"}:
+        for i in range(idx + 1, len(tokens) - 1):
+            if tokens[i] in {"-c", "-lc"}:
+                return tokens[i + 1]
+    return None
+
+def _check_delete_guard(
+    command: str, cwd: str, workspace_paths: list[str]
+) -> str | None:
+    normalized = _normalize_command_for_guard(command)
+    if not normalized:
+        return None
+
+    try:
+        tokens = shlex.split(normalized, posix=True)
+    except ValueError:
+        return None
+
+    wrapped = _extract_wrapped_shell_command(tokens)
+    if wrapped:
+        return _check_delete_guard(wrapped, cwd, workspace_paths)
+
+    if not tokens:
+        return None
+
+    executable = os.path.basename(tokens[0])
+
+    if executable == "rm":
+        target_tokens = []
+        after_double_dash = False
+        for token in tokens[1:]:
+            if token == "--":
+                after_double_dash = True
+                continue
+            if not after_double_dash and token.startswith("-"):
+                continue
+            target_tokens.append(token)
+
+        for target in target_tokens:
+            resolved = _resolve_guard_path(target, cwd)
+            if not _is_within_any_workspace(resolved, workspace_paths):
+                return (
+                    f"Blocked destructive delete outside workspace: '{target}' "
+                    f"resolves to '{resolved}'."
+                )
+
+    if executable == "find" and "-delete" in tokens[1:]:
+        search_roots = []
+        for token in tokens[1:]:
+            if token in {"-delete", "!", "(", ")"}:
+                break
+            if token.startswith("-"):
+                break
+            search_roots.append(token)
+
+        if not search_roots:
+            search_roots = ["."]
+
+        for root in search_roots:
+            resolved = _resolve_guard_path(root, cwd)
+            if not _is_within_any_workspace(resolved, workspace_paths):
+                return (
+                    f"Blocked destructive delete outside workspace: find root '{root}' "
+                    f"resolves to '{resolved}'."
+                )
+
+    return None
+
 def _legacy_guard(
     command: str, cwd: str, workspace_paths: list[str]
 ) -> BashGuardVerdict:
-    """
-    Fallback to the original shlex-based _check_delete_guard logic.
-    Called when tree-sitter is not installed.
-    """
-    # Import here to avoid circular deps
-    from cortex.tools.command_tools import _check_delete_guard
-
     reason = _check_delete_guard(command, cwd, workspace_paths)
     if reason:
         return BashGuardVerdict(

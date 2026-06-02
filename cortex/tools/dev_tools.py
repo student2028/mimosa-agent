@@ -7,7 +7,7 @@ import subprocess
 from typing import Any
 
 from cortex.tools.base import ExecutionContext, StepResult, StepType, Tool
-from cortex.tools.lint_helpers import compile_command
+from cortex.utils.lint_helpers import compile_command
 
 
 class CompileTool(Tool):

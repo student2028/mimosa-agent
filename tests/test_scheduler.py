@@ -361,3 +361,27 @@ def test_schedule_toggle_enabled(schedule_app):
     assert r.status_code == 200
     row = db.get_schedule(s.id)
     assert row["enabled"] == 0
+
+
+def test_update_cron_schedule_to_every_clears_cron_expr(schedule_app):
+    app, db = schedule_app
+    client = TestClient(app)
+    s = schedule_from_request({
+        "title": "T",
+        "prompt": "p",
+        "schedule_kind": "cron",
+        "cron_expr": "0 9 * * *",
+    })
+    db.add_schedule(s.to_db_row())
+
+    r = client.put(
+        f"/v1/schedules/{s.id}",
+        json={"schedule_kind": "every", "interval_s": 600},
+    )
+
+    assert r.status_code == 200
+    updated = r.json()["schedule"]
+    assert updated["schedule_kind"] == "every"
+    assert updated["cron_expr"] == ""
+    row = db.get_schedule(s.id)
+    assert row["cron_expr"] is None

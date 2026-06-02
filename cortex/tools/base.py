@@ -181,6 +181,7 @@ class ExecutionContext:
     cwd: str = ""
     allowed_paths: list[str] | None = None  # None = no restriction
     running_commands: dict[str, Any] = field(default_factory=dict)
+    background_processes: dict[str, Any] = field(default_factory=dict)
     memory_manager: Any = None  # MemoryManager instance (avoid circular import)
 
     config: Any = None          # CascadeConfig (avoid circular import)
