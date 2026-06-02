@@ -257,17 +257,20 @@ class NotificationManager:
         self._db = db  # Optional CortexDB instance for persistence
 
     def register(self, channel: NotificationChannel) -> None:
-        self._channels[channel.name()] = channel
+        with self._lock:
+            self._channels[channel.name()] = channel
         logger.info("Notification channel registered: %s", channel.name())
 
     def get_channel(self, name: str) -> NotificationChannel | None:
-        return self._channels.get(name)
+        with self._lock:
+            return self._channels.get(name)
 
     def list_channels(self) -> list[dict]:
-        return [
-            {"name": ch.name(), "enabled": ch.is_enabled()}
-            for ch in self._channels.values()
-        ]
+        with self._lock:
+            return [
+                {"name": ch.name(), "enabled": ch.is_enabled()}
+                for ch in self._channels.values()
+            ]
 
     def notify(
         self,
@@ -304,9 +307,12 @@ class NotificationManager:
                 logger.warning("Channel %s raised: %s", name, e)
                 return name, False
 
+        with self._lock:
+            channels_items = list(self._channels.items())
+
         futures = [
             self._executor.submit(_dispatch, name, ch)
-            for name, ch in self._channels.items()
+            for name, ch in channels_items
         ]
         for f in futures:
             name, ok = f.result(timeout=30)

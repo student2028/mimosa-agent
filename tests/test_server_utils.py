@@ -481,6 +481,32 @@ class TestPrepareSessionAndExecutor:
         assert prior_task.cancel_calls == 1
         assert session.active_runner_task is not prior_task
 
+    def test_request_without_workdir_clears_stale_invalid_session_workdir(self, monkeypatch):
+        from cortex.config.settings import CascadeRunStatus
+        from cortex.state.session import SessionManager
+        from server import StreamingAgentRunner
+
+        manager = SessionManager()
+        session = manager.create_session(cascade_id="stale-mobile-workdir")
+        stale_mobile_path = "/storage/emulated/0/Download/project"
+        session.runtime_context = {"workdir": stale_mobile_path}
+        session.executor = _FakeExecutor(CascadeRunStatus.IDLE)
+        session.executor.config.workdir = stale_mobile_path
+
+        runner = StreamingAgentRunner(
+            model="demo-raw",
+            cascade_id="stale-mobile-workdir",
+            workdir="",
+            deps=_test_runner_deps(manager),
+        )
+
+        _, prepared_session, prepared_executor = asyncio.run(
+            runner._prepare_session_and_executor()
+        )
+
+        assert prepared_session.runtime_context["workdir"] == ""
+        assert prepared_executor.config.workdir in ("", None)
+
     def test_force_takeover_when_cancel_wait_times_out(self, monkeypatch):
         """When the prior executor stays stuck after cancel wait, the server
         should force-take-over instead of raising RuntimeError, so the user

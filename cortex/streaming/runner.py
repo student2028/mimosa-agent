@@ -5,6 +5,7 @@ import logging
 import time
 import uuid
 import json
+import os
 from typing import Any, Callable
 from pathlib import Path
 
@@ -706,6 +707,24 @@ class StreamingAgentRunner:
                 executor.config.api_key = model_cfg["api_key"] or deps.default_api_key
                 executor.config.api_base = model_cfg["api_base"] or deps.default_api_base
                 executor.llm_client = executor._create_llm_client()
+            if self.workdir:
+                executor.config.workdir = self.workdir
+
+            _default_workspace = Path.home() / "code"
+            _default_workspace.mkdir(parents=True, exist_ok=True)
+            workspace_paths = [str(_default_workspace)]
+            env_roots = os.environ.get(
+                "CORTEX_ALLOWED_FS_ROOTS",
+                "~/Desktop,~/Downloads,~/Documents,~/Pictures,~/tmp",
+            )
+            if env_roots:
+                for r in env_roots.split(","):
+                    if r.strip():
+                        abs_path = os.path.abspath(os.path.expanduser(r.strip()))
+                        if abs_path not in workspace_paths:
+                            workspace_paths.append(abs_path)
+            executor.config.workspace_paths = workspace_paths
+
             self._apply_request_prompt_context(executor.config)
             self._apply_profile_config(executor.config, session)  # ← every turn
             self._configure_executor_callbacks(executor)
