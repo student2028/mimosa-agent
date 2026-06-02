@@ -720,7 +720,7 @@ class ChatState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  
+
   Future<void> fetchModels() async {
     availableModels = await _api.fetchModels();
     if (availableModels.isNotEmpty && selectedModel.isEmpty) {

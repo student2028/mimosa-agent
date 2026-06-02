@@ -142,7 +142,7 @@ start_feishu() {
         fi
         stop_channel_process "飞书 Channel " "$FEISHU_PID_FILE"
 
-        
+
         # 尝试加载 NVM；nvm 在部分环境下会返回非零，勿让 set -e 中断整条启动链
         export NVM_DIR="$HOME/.nvm"
         set +e

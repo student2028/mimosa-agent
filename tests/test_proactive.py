@@ -630,7 +630,7 @@ class TestNotifyUserTool:
         # Only desktop should have been dispatched
         history = mgr.get_history(limit=1)
         assert history[0]["delivery"]["desktop"] is True
-        
+
 
 class TestNotifyWeChatTool:
     def test_routes_only_to_wechat(self, tmp_dir):
@@ -844,6 +844,3 @@ class TestNotifyEndpoint:
             "channels": ["wechat"],
         })
         assert resp.status_code == 200
-
-
-

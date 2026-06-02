@@ -59,30 +59,30 @@ class ScheduleCronTool(Tool):
     def validate_arguments(self, arguments: dict[str, Any]) -> str | None:
         has_duration = "DurationSeconds" in arguments
         has_cron = "CronExpression" in arguments
-        
+
         if has_duration and has_cron:
             return "Specify exactly one of DurationSeconds or CronExpression."
         if not has_duration and not has_cron:
             return "Must specify either DurationSeconds or CronExpression."
         if not arguments.get("Prompt"):
             return "Prompt is required."
-            
+
         if has_duration:
             duration = arguments.get("DurationSeconds")
             if duration is not None and float(duration) <= 0:
                 return "DurationSeconds must be strictly greater than 0."
-                
+
         if has_cron:
             cron = arguments.get("CronExpression")
             if cron:
                 err = validate_cron_expr(str(cron))
                 if err:
                     return err
-                    
+
         max_iters = arguments.get("MaxIterations")
         if max_iters is not None and int(max_iters) <= 0:
             return "MaxIterations must be strictly greater than 0 if provided."
-            
+
         return None
 
     def execute(self, arguments: dict[str, Any], context: ExecutionContext) -> StepResult:
@@ -94,13 +94,13 @@ class ScheduleCronTool(Tool):
 
         schedule_id = uuid.uuid4().hex[:12]
         now = time.time()
-        
+
         # Calculate next run
         # Get cascade/agent IDs from context if available
         cascade_session = context.metadata.get("cascade_session")
         cascade_id = cascade_session.cascade_id if cascade_session else getattr(context.config, "session_id", "default")
         agent_id = cascade_session.agent_id if cascade_session else getattr(context.config, "agent_id", "default")
-        
+
         schedule = UserSchedule(
             id=schedule_id,
             cascade_id=cascade_id,
@@ -116,7 +116,7 @@ class ScheduleCronTool(Tool):
             interval_s=float(duration) if duration else 0.0,
             type="task"
         )
-        
+
         if duration is not None:
             schedule.next_run = now + int(duration)
         else:
@@ -172,24 +172,24 @@ class ManageScheduleTool(Tool):
             schedules = db.list_schedules()
             if not schedules:
                 return StepResult(output="No active scheduled tasks.", step_type=StepType.MANAGE_SCHEDULE)
-            
+
             lines = ["Active Scheduled Tasks:"]
             for s in schedules:
                 typ = "Cron" if s.get("cron_expr") else "Timer"
                 expr = s.get("cron_expr") or "N/A"
                 lines.append(f"- ID: {s['id']} | Type: {typ} | Expr: {expr} | Next Run: {s['next_run']}")
             return StepResult(output="\n".join(lines), step_type=StepType.MANAGE_SCHEDULE)
-            
+
         elif action == "kill":
             if not task_id:
                 return StepResult(output="Error: TaskId is required for kill action.", step_type=StepType.MANAGE_SCHEDULE, success=False)
-            
+
             deleted = db.delete_schedule(task_id)
             if deleted:
                 return StepResult(output=f"Task {task_id} successfully killed.", step_type=StepType.MANAGE_SCHEDULE)
             else:
                 return StepResult(output=f"Task {task_id} not found.", step_type=StepType.MANAGE_SCHEDULE, success=False)
-                
+
         return StepResult(output="Invalid action.", step_type=StepType.MANAGE_SCHEDULE, success=False)
 
 TOOLS = [ScheduleCronTool(), ManageScheduleTool()]

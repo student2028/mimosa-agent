@@ -609,7 +609,7 @@ class SessionManager:
                 executors_to_cancel = list(session.child_executors)
                 if session.executor:
                     executors_to_cancel.append(session.executor)
-                    
+
                 for exc in executors_to_cancel:
                     try:
                         exc.cancel()
@@ -619,7 +619,7 @@ class SessionManager:
                             terminal.interrupt()
                     except Exception as e:
                         logger.warning(f"Error cancelling executor: {e}")
-                        
+
                 logger.info(
                     "Session %s: cancel requested (runner_task=%s, executor + terminal + %d children)",
                     cascade_id[:8],
@@ -736,4 +736,3 @@ def reset_session_manager() -> None:
     global _global_manager
     with _manager_lock:
         _global_manager = None
-

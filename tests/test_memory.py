@@ -1056,5 +1056,3 @@ class TestMemoryManager:
             t.join()
 
         assert not errors
-
-

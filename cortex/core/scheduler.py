@@ -76,16 +76,16 @@ async def process_due_schedules(
     for row in db.get_due_schedules(now):
         schedule = UserSchedule.from_db_row(row)
         action = schedule.evaluate_tick(now)
-        
+
         success = True
         if action.should_trigger:
             success = await trigger(row)
             if success:
                 fired += 1
-            
+
         if success:
             _apply_tick(db, row, action)
-            
+
     return fired
 
 

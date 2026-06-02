@@ -54,25 +54,25 @@ async def update_schedule(schedule_id: str, request: Request):
     body = await request.json()
 
     merged_body = {**existing.to_dict(), **body}
-    
+
     # Track if any time-related fields were modified
     time_fields = {
-        "interval_s", "intervalS", "cron_expr", "cronExpr", 
-        "time", "date", "run_at", "runAt", "schedule_kind", 
+        "interval_s", "intervalS", "cron_expr", "cronExpr",
+        "time", "date", "run_at", "runAt", "schedule_kind",
         "scheduleKind", "repeat", "timezone"
     }
     time_changed = any(k in body for k in time_fields)
-    
+
     try:
         updated_schedule = schedule_from_request(merged_body, schedule_id=existing.id)
-        
+
         # If no time fields were changed (e.g. just toggling enabled or title), preserve existing next_run
         # UNLESS the schedule was disabled and is now re-enabled
         was_enabled = existing.enabled
         is_enabled = updated_schedule.enabled
         if not time_changed and (was_enabled == is_enabled):
             updated_schedule.next_run = existing.next_run
-            
+
         db.add_schedule(updated_schedule.to_db_row())
         return {"ok": True, "schedule": updated_schedule.to_dict()}
     except ValueError as e:

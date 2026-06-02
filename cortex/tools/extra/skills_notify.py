@@ -113,7 +113,7 @@ class CreateSkillTool(Tool):
             "name": safe_name,
             "description": description,  # pyyaml handles escaping naturally
         }
-        
+
         try:
             # Generate YAML block cleanly
             yaml_content = yaml.dump(frontmatter, allow_unicode=True, default_flow_style=False, sort_keys=False)

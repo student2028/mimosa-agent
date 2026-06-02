@@ -99,7 +99,7 @@ class TestCronMatching:
         assert validate_cron_expr("* * * * *") is None
         assert validate_cron_expr("1-5/2 * * * *") is None
         assert validate_cron_expr("1-5/2,10-12/3 * * * *") is None
-        
+
         # Invalid values
         assert "Minute value '61' is out of bounds" in validate_cron_expr("61 * * * *")
         assert "Minute step must be > 0" in validate_cron_expr("*/0 * * * *")

@@ -8,14 +8,14 @@ from datetime import datetime
 def match_cron_part(value: int, part: str) -> bool:
     if part == "*":
         return True
-    
+
     if "/" in part:
         try:
             base, step = part.split("/", 1)
             step_val = int(step)
             if step_val <= 0:
                 return False
-            
+
             if base == "*":
                 return value % step_val == 0
             elif "-" in base:
@@ -69,7 +69,7 @@ def is_cron_match_at(ts: float, cron_expr: str) -> bool:
 def validate_cron_part(part: str, min_val: int, max_val: int, name: str) -> str | None:
     if part == "*":
         return None
-        
+
     if "/" in part:
         try:
             base, step = part.split("/", 1)
@@ -78,7 +78,7 @@ def validate_cron_part(part: str, min_val: int, max_val: int, name: str) -> str 
                 return f"{name} step must be > 0"
         except ValueError:
             return f"Invalid step syntax in {name} field: '{part}'"
-        
+
         if base == "*":
             return None
         elif "-" in base:
@@ -125,7 +125,7 @@ def validate_cron_expr(expr: str) -> str | None:
     parts = expr.strip().split()
     if len(parts) != 5:
         return "CronExpression must have exactly 5 fields separated by spaces."
-    
+
     bounds = [
         ("Minute", 0, 59),
         ("Hour", 0, 23),
@@ -133,7 +133,7 @@ def validate_cron_expr(expr: str) -> str | None:
         ("Month", 1, 12),
         ("Day of week", 0, 6)
     ]
-    
+
     for i, field_expr in enumerate(parts):
         name, min_val, max_val = bounds[i]
         for part in field_expr.split(","):

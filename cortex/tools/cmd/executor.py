@@ -42,34 +42,34 @@ def _is_command_pre_approved(command: str, context: ExecutionContext) -> bool:
         if steps[i].step_type == StepType.USER_INPUT:
             last_user_idx = i
             break
-            
+
     if last_user_idx == -1:
         return False
-        
+
     user_input_step = steps[last_user_idx]
     user_answer = str(user_input_step.output).strip().lower()
-    
+
     # 2. 往前寻找离这个 USER_INPUT 最近的 ASK_USER_QUESTION 步骤
     ask_step = None
     for i in range(last_user_idx - 1, -1, -1):
         if steps[i].step_type == StepType.ASK_USER_QUESTION:
             ask_step = steps[i]
             break
-            
+
     if not ask_step:
         return False
-        
+
     # 3. 检查问题（Question）是否和命令（command）相关
     question = str(ask_step.arguments.get("Question") or ask_step.metadata.get("question") or "").strip().lower()
     options = ask_step.arguments.get("Options") or ask_step.metadata.get("options") or []
-    
+
     # 命令名，如 "rm"
     try:
         cmd_parts = shlex.split(command)
     except ValueError:
         cmd_parts = command.split()
     cmd_name = cmd_parts[0] if cmd_parts else ""
-    
+
     has_cmd_ref = False
     if command.strip().lower() in question:
         has_cmd_ref = True
@@ -79,10 +79,10 @@ def _is_command_pre_approved(command: str, context: ExecutionContext) -> bool:
             if not part.startswith("-") and os.path.basename(part) in question:
                 has_cmd_ref = True
                 break
-                
+
     if not has_cmd_ref:
         return False
-        
+
     # 4. 检查用户的回答是否表示同意
     is_approved = False
     positive_words = {"是", "确认", "确定", "可以", "好", "好的", "yes", "y", "ok", "approve", "confirm", "allow"}
@@ -101,7 +101,7 @@ def _is_command_pre_approved(command: str, context: ExecutionContext) -> bool:
                 if (user_answer == str(idx + 1) or user_answer == opt_str) and any(word in opt_str for word in {"是", "确认", "确定", "yes", "y", "ok", "approve", "confirm", "allow", "允许"}):
                     is_approved = True
                     break
-                    
+
     return is_approved
 
 

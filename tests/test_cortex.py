@@ -700,7 +700,7 @@ class TestCommandTools:
 
         # 1. Simulate trajectory with ask_user_question followed by user input "1" (yes)
         traj = CortexTrajectory()
-        
+
         ask_step = traj.create_step(
             StepType.ASK_USER_QUESTION,
             source=StepSource.MODEL
@@ -711,25 +711,25 @@ class TestCommandTools:
         }
         ask_step.mark_running()
         ask_step.mark_done("🤔 是否允许执行命令: rm -rf /tmp/outside_path\n  1. 是\n  2. 否")
-        
+
         user_step = traj.create_step(
             StepType.USER_INPUT,
             source=StepSource.USER_EXPLICIT
         )
         user_step.mark_running()
         user_step.mark_done("1")
-        
+
         class MockExecutor:
             def __init__(self, trajectory):
                 self._trajectory = trajectory
             @property
             def trajectory(self):
                 return self._trajectory
-                
+
         executor = MockExecutor(traj)
         ctx = ExecutionContext(workspace_paths=[str(tmp_path)])
         ctx.metadata["executor"] = executor
-        
+
         tool = RunCommandTool()
         args_res = tool._validate_args(
             {"CommandLine": "rm -rf /tmp/outside_path", "Cwd": str(tmp_path)},
@@ -851,7 +851,7 @@ class TestAgentTools:
     def test_todo_write_session(self):
         tool = TodoWriteTool()
         ctx = ExecutionContext()
-        
+
         # Test adding a task
         r1 = tool.execute({"todos": [
             {"content": "Fix tests", "activeForm": "Fixing tests", "status": "pending"}
@@ -859,7 +859,7 @@ class TestAgentTools:
         assert r1.success
         assert "[1]" in r1.output
         assert "Fix tests" in r1.output
-        
+
         # Test updating to completed and adding another
         r2 = tool.execute({"todos": [
             {"content": "Fix tests", "activeForm": "Fixing tests", "status": "completed"},
@@ -870,7 +870,7 @@ class TestAgentTools:
         assert "⏳" in r2.output
         assert "Writing new feature" in r2.output
         assert r2.metadata.get("todo_list")
-        
+
         # Test clearing list
         r3 = tool.execute({"todos": []}, ctx)
         assert r3.success

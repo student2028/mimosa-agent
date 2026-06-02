@@ -50,13 +50,13 @@ class ViewFileTool(Tool):
 
     def execute(self, arguments: dict[str, Any], context: ExecutionContext) -> StepResult:
         path = arguments.get("AbsolutePath") or arguments.get("path") or arguments.get("file_path") or arguments.get("FilePath") or ""
-        
+
         if not path:
             for v in arguments.values():
                 if isinstance(v, str) and (v.startswith("/") or v.startswith("\\") or ":" in v or "." in v):
                     path = v
                     break
-                    
+
         if not path and len(arguments) == 1:
             val = list(arguments.values())[0]
             if isinstance(val, str):

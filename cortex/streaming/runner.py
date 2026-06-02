@@ -342,8 +342,8 @@ class StreamingAgentRunner:
                     session.agent_id,
                 )
         # Fetch active MCP tools and auto-whitelist them
-        # (Since profile tools are a strict whitelist, dynamically connected MCP 
-        # servers' tools would otherwise be blocked because their names aren't 
+        # (Since profile tools are a strict whitelist, dynamically connected MCP
+        # servers' tools would otherwise be blocked because their names aren't
         # in the static JSON profile).
         mcp_tool_names = []
         if self._deps.mcp_manager:
@@ -353,7 +353,7 @@ class StreamingAgentRunner:
         config.allowed_tools = set(effective_allowed_tools) if effective_allowed_tools else set()
         if effective_allowed_tools and mcp_tool_names:
             config.allowed_tools.update(mcp_tool_names)
-        
+
         config.skills_paths = list(effective_skills) if effective_skills else []
         # Diagnostic: log final allowed_tools state
         has_search = "search_web" in config.allowed_tools
@@ -712,7 +712,7 @@ class StreamingAgentRunner:
                 if executor._trajectory is None:
                     from cortex.state.trajectory import CortexTrajectory, TrajectoryType
                     executor._trajectory = CortexTrajectory(trajectory_type=TrajectoryType.CASCADE)
-                
+
                 # Check gate: only seed if the trajectory is effectively 'empty'
                 if not getattr(executor._trajectory, "steps", None):
                     self._seed_trajectory_from_history(executor._trajectory, self.history_messages)

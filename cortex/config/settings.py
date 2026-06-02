@@ -223,7 +223,7 @@ class CascadeConfig:
             self.workspace_paths = [
                 os.path.abspath(os.path.expanduser(p)) for p in self.workspace_paths
             ]
-        
+
         # Load directories from CORTEX_ALLOWED_FS_ROOTS if set in environment
         env_roots = os.environ.get("CORTEX_ALLOWED_FS_ROOTS")
         if env_roots:
@@ -275,15 +275,15 @@ class CascadeConfig:
         Fallback Priority: ACTIVE_PROVIDER_* > SILICON_* > OPENAI_* > LLM_*
         """
         config = cls()
-        
+
         provider = os.environ.get("ACTIVE_PROVIDER", "").upper()
-        
+
         def get_env_with_fallback(suffix: str, default: str | None = None) -> str | None:
             # 1. Try ACTIVE_PROVIDER specific (e.g., LOCAL2_API_KEY)
             if provider:
                 val = os.environ.get(f"{provider}_{suffix}")
                 if val: return val
-            
+
             # 2. Try generic fallbacks
             return (
                 os.environ.get(f"SILICON_{suffix}")
@@ -295,12 +295,12 @@ class CascadeConfig:
         config.api_key = get_env_with_fallback("API_KEY")
         # SILICON_ENDPOINT is a legacy equivalent for API_BASE in some places, check both
         config.api_base = get_env_with_fallback("API_BASE") or os.environ.get("SILICON_ENDPOINT")
-        
+
         # Read default model logic (provider specific has DEFAULT_MODEL, generic has MODEL)
         default_model = None
         if provider:
             default_model = os.environ.get(f"{provider}_DEFAULT_MODEL")
-            
+
         config.model = (
             default_model
             or get_env_with_fallback("MODEL", "gpt-4o")
@@ -313,14 +313,14 @@ class CascadeConfig:
                 config.temperature = float(temp_str)
             except ValueError:
                 logger.warning(f"Invalid TEMPERATURE value: {temp_str}")
-                
+
         max_ctx_str = get_env_with_fallback("MAX_CONTEXT_TOKENS")
         if max_ctx_str is not None:
             try:
                 config.prompt.max_context_tokens = int(max_ctx_str)
             except ValueError:
                 logger.warning(f"Invalid MAX_CONTEXT_TOKENS: {max_ctx_str}")
-                
+
         max_out_str = get_env_with_fallback("MAX_OUTPUT_TOKENS")
         if max_out_str is not None:
             try:
@@ -377,7 +377,7 @@ class CascadeConfig:
         _se = os.environ.get("SEARCH_ENGINE_DEFAULT", "").strip().lower()
         if _se in ("google", "sogou"):
             config.search_engine = _se
-            
+
         _sp = os.environ.get("SEARCH_PROVIDER", "").strip().lower()
         if _sp in ("browser", "tavily"):
             config.search_provider = _sp

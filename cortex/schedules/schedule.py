@@ -297,7 +297,7 @@ def schedule_from_request(body: dict[str, Any], *, schedule_id: str | None = Non
         err = validate_cron_expr(schedule.cron_expr)
         if err:
             raise ValueError(f"Invalid cron expression: {err}")
-    
+
     next_r = compute_next_run_at(schedule, now)
     if next_r is None and schedule.enabled:
         raise ValueError("Invalid schedule parameters, cannot compute next run")

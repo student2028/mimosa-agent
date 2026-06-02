@@ -45,7 +45,7 @@ class BackgroundCommand(AbstractCommandSession):
 
     @property
     def command(self) -> str: return self._command
-    
+
     def _read_stream(self, stream, target_list: list[str]) -> None:
         try:
             for line in stream:
@@ -319,7 +319,7 @@ async def launch_command_async(command: str, cwd: str, timeout: int, context: Ex
         stderr_task.cancel()
         bg_cmd._stdout_task = asyncio.create_task(bg_cmd.read_stream(proc.stdout, bg_cmd.stdout_lines))
         bg_cmd._stderr_task = asyncio.create_task(bg_cmd.read_stream(proc.stderr, bg_cmd.stderr_lines))
-        
+
         context.background_processes[cmd_id] = bg_cmd
         context.running_commands[cmd_id] = {"status": "running", "start_time": bg_cmd.start_time, "command": command, "pid": proc.pid}
 
@@ -328,4 +328,3 @@ async def launch_command_async(command: str, cwd: str, timeout: int, context: Ex
             return proc.returncode
         spawn_background_watcher(context, cmd_id, waiter)
         return cmd_id, True, None, f"Command timed out after {timeout}s, running in background.\nBackground command ID: {cmd_id} (PID: {proc.pid})\nEarly output:\n{bg_cmd.get_output(max_chars=2000)}"
-

@@ -52,10 +52,10 @@ def _read_file_cached(path: str, context: ExecutionContext) -> str:
         cached = context.file_read_cache.get(path)
         if cached and cached[0] == mtime:
             return cached[1]
-    
+
     with open(path, "r", encoding="utf-8", errors="replace") as f:
         content = f.read()
-        
+
     if hasattr(context, "file_read_cache"):
         context.file_read_cache[path] = (mtime, content)
     return content
